@@ -125,7 +125,7 @@ if (-not $CleanupOnly) {
         aws iam create-role --role-name $ecsTaskExecutionRoleName --assume-role-policy-document file://$trustFile
         aws iam attach-role-policy --role-name $ecsTaskExecutionRoleName --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
 		aws iam attach-role-policy --role-name $ecsTaskExecutionRoleName --policy-arn arn:aws:iam::aws:policy/AmazonS3FullAccess
-       $ecsLogPolicy = @"
+    $ecsLogPolicy = @"
 {
   "Version": "2012-10-17",
   "Statement": [
@@ -142,7 +142,10 @@ if (-not $CleanupOnly) {
       "Action": [
         "secretsmanager:GetSecretValue"
       ],
-      "Resource": "arn:aws:secretsmanager:us-east-1:356723301672:secret:eureka/aws-credentials-*"
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:356723301672:secret:eureka/aws-credentials-*",
+        "arn:aws:secretsmanager:*:*:secret:fresher-buddy/rds/mysql*"
+      ]
     }
   ]
 }
@@ -162,7 +165,10 @@ $secretsPolicy = @"
       "Action": [
         "secretsmanager:GetSecretValue"
       ],
-      "Resource": "arn:aws:secretsmanager:us-east-1:356723301672:secret:eureka/aws-credentials-*"
+      "Resource": [
+        "arn:aws:secretsmanager:us-east-1:356723301672:secret:eureka/aws-credentials-*",
+        "arn:aws:secretsmanager:*:*:secret:fresher-buddy/rds/mysql*"
+      ]
     }
   ]
 }

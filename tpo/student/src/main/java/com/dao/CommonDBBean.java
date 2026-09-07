@@ -407,6 +407,9 @@ public class CommonDBBean extends Parent {
 		if (companyId != null) {
 			
 			buf = fileUploadUtility.downloadFileWithParam(getImageServiceUrl() + "/downloadImage", companyId, IMAGECONS.company.toString());
+			if(buf == null) {
+				buf = TpoUtil.getFBFileLogo();
+			}
 		}
 		return buf;
 	}

@@ -2,15 +2,21 @@ package com.ut.fbn;
 
 import android.content.Context;
 import android.content.Intent;
-import androidx.fragment.app.FragmentActivity;
+import androidx.appcompat.app.AppCompatActivity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MenuItem.OnMenuItemClickListener;
 
-public class ParentFragmentActivity extends FragmentActivity {
+public class ParentFragmentActivity extends AppCompatActivity {
 
-	Context context = this;
+	protected Context context;
 	public Menu menu;
+
+	@Override
+	protected void onCreate(android.os.Bundle savedInstanceState) {
+		super.onCreate(savedInstanceState);
+		context = this;
+	}
 
 	protected void allLoggedInMenuItems(Menu menu) {
 		MenuItem home = menu.add("Home");

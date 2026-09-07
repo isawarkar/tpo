@@ -35,8 +35,6 @@ public class AboutActivity extends ParentFragmentActivity implements OnMapReadyC
 
 	public Menu menu;
 
-	Context context;
-
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.about_layout);
@@ -47,7 +45,6 @@ public class AboutActivity extends ParentFragmentActivity implements OnMapReadyC
 		versionNo = (TextView) findViewById(R.id.versionNo);
 		TextView ip = (TextView) findViewById(R.id.ip);
 		ip.setText(WSURL.localhost);
-		context = getApplicationContext();
 		try {
 			PackageManager manager = context.getPackageManager();
 			PackageInfo info = manager.getPackageInfo(context.getPackageName(), 0);

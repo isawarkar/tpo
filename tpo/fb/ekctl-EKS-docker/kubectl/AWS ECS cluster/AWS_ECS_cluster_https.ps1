@@ -534,14 +534,23 @@ function createECSCluster {
         Write-Host "Role $ecsTaskExecutionRoleName exists."
     } else {
         Write-Host "Creating ECS Task Execution Role..."
-        $ecsTrustPolicy = @"
+     $ecsTrustPolicy = @"
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
-      "Principal": { "Service": "ecs-tasks.amazonaws.com" },
+      "Principal": {
+        "Service": "ecs-tasks.amazonaws.com"
+      },
       "Action": "sts:AssumeRole"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:GetSecretValue"
+      ],
+      "Resource": "arn:aws:secretsmanager:*:*:secret:fresher-buddy/rds/mysql*"
     }
   ]
 }
@@ -574,22 +583,36 @@ function createECSCluster {
     aws logs create-log-group --log-group-name $logGroupName
 	
     Write-Host "Log Group created: $logGroupName"
+	
+$accountId = aws sts get-caller-identity --query Account --output text
 
-    # Prepare Task Definition
-    $containerDef = @"
+Write-Host "Region    : [$region]"
+Write-Host "Account ID: [$accountId]"
+
+  # Prepare Task Definition
+$containerDef = @"
 [
   {
     "name": "$containerName",
     "image": "$imageName",
     "essential": true,
+
+    "secrets": [
+      {
+        "name": "JDBC_PASSWORD",
+        "valueFrom": "arn:aws:secretsmanager:${region}:${accountId}:secret:fresher-buddy/rds/mysql"
+      }
+    ],
+
     "logConfiguration": {
-        "logDriver": "awslogs",
-        "options": {
-          "awslogs-group": "$logGroupName",
-          "awslogs-region": "$region",
-          "awslogs-stream-prefix": "ecs"
-        }
+      "logDriver": "awslogs",
+      "options": {
+        "awslogs-group": "$logGroupName",
+        "awslogs-region": "$region",
+        "awslogs-stream-prefix": "ecs"
+      }
     },
+
     "portMappings": [
       {
         "containerPort": $port,

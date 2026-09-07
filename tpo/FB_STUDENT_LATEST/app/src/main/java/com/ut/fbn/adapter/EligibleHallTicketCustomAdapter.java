@@ -69,7 +69,7 @@ public class EligibleHallTicketCustomAdapter extends BaseAdapter implements List
 		View view = convertView;
 		if (view == null) {
 			LayoutInflater inflater = (LayoutInflater) context.getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-			view = inflater.inflate(R.layout.eligibleeventlistviewadapter, null);
+			view = inflater.inflate(R.layout.eligibleeventlistviewadapter, parent, false);
 		}
 
 		// Handle TextView and display string from your list

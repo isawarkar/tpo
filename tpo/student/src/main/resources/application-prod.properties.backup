@@ -1,0 +1,17 @@
+jdbc.url=jdbc:mysql://fresher-buddy-new.c8pwq24yavum.us-east-1.rds.amazonaws.com:3306/fb
+envirnment=SERVER
+hostname=fresher-buddy-new.c8pwq24yavum.us-east-1.rds.amazonaws.com
+jdbc.schemaName=fb
+jdbc.username=root
+jdbc.password=${JDBC_PASSWORD}
+
+eureka.client.healthcheck.enabled=true
+eureka.client.service-url.defaultZone=http://32.192.87.187:8761/eureka/
+
+eureka.instance.status-page-url=https://student.fresherbuddy.in/student/actuator/health
+eureka.instance.health-check-url=https://student.fresherbuddy.in/student/actuator/health
+eureka.instance.home-page-url=https://student.fresherbuddy.in/student/
+eureka.instance.ip-address=${server.address}
+eureka.instance.non-secure-port=8080
+eureka.instance.non-secure-port-enabled=true
+eureka.instance.prefer-ip-address=true

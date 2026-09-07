@@ -27,13 +27,10 @@ public class FullProfileImageActivity extends Parent {
 
 	public Menu menu;
 
-	Context context;
-
 	public void onCreate(Bundle savedInstanceState) {
 		try {
 			super.onCreate(savedInstanceState);
 			setContentView(R.layout.attachment);
-			context = getApplicationContext();
 
 			noticeImage = (ImageView) findViewById(R.id.noticeImage);
 			downloadNotice = (Button) findViewById(R.id.downloadNotice);
