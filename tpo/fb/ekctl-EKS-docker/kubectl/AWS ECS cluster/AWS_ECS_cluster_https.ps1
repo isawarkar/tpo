@@ -489,10 +489,15 @@ $vpcId = aws ec2 describe-vpcs `
     --query "Vpcs[0].VpcId" `
     --output text
 
+
 $sg = aws ec2 describe-security-groups `
-    --filters "Name=group-name,Values=default" "Name=vpc-id,Values=$vpcId" `
+    --filters `
+        "Name=group-name,Values=$securityGroupName" `
+        "Name=vpc-id,Values=$vpcId" `
     --query "SecurityGroups[0].GroupId" `
     --output text
+
+Write-Host "Security Group ID: $sg"
 
 $subnets = aws ec2 describe-subnets `
     --filters "Name=default-for-az,Values=true" "Name=vpc-id,Values=$vpcId" `
@@ -623,11 +628,22 @@ $containerDef = @"
 ]
 "@
 
-    # Network Configuration
-	$vpcId = aws ec2 describe-vpcs --filters "Name=isDefault,Values=true" --query "Vpcs[0].VpcId" --output text
-	$sg = (aws ec2 describe-security-groups `
-    --filters "Name=group-name,Values=default" "Name=vpc-id,Values=$vpcId" `
-    --query "SecurityGroups[0].GroupId" --output text).Trim()
+   $vpcId = aws ec2 describe-vpcs `
+    --filters "Name=isDefault,Values=true" `
+    --query "Vpcs[0].VpcId" `
+    --output text
+
+
+$sg = aws ec2 describe-security-groups `
+    --filters `
+        "Name=group-name,Values=$securityGroupName" `
+        "Name=vpc-id,Values=$vpcId" `
+    --query "SecurityGroups[0].GroupId" `
+    --output text
+
+Write-Host "Security Group ID: $sg"
+	
+	
 	 $subnetOutput = (aws ec2 describe-subnets `
     --filters "Name=default-for-az,Values=true" "Name=vpc-id,Values=$vpcId" `
     --query "Subnets[*].SubnetId" --output text).Trim()

@@ -6,7 +6,7 @@ jdbc.username=root
 jdbc.password=${JDBC_PASSWORD}
 
 eureka.client.healthcheck.enabled=true
-eureka.client.service-url.defaultZone=http://32.192.87.187:8761/eureka/
+eureka.client.service-url.defaultZone=http://3.95.240.6:8761/eureka/
 
 eureka.instance.status-page-url=https://exam.fresherbuddy.in/exam/actuator/health
 eureka.instance.health-check-url=https://exam.fresherbuddy.in/exam/actuator/health

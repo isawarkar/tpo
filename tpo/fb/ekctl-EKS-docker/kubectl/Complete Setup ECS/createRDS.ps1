@@ -9,6 +9,7 @@ Write-Host " Fresher Buddy - AWS RDS MySQL Setup" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
+
 # ============================================================
 # 1. CONFIGURATION
 # ============================================================
@@ -24,9 +25,7 @@ $Engine = "mysql"
 $MasterUsername = "root"
 
 # ============================================================
-# ENTER YOUR RDS MASTER PASSWORD HERE
-# This password will be stored ONLY in AWS Secrets Manager.
-# It will NOT be written to application-prod.properties.
+# RDS MASTER PASSWORD
 # ============================================================
 
 $MasterPassword = "TeeJarDni1984"
@@ -40,7 +39,8 @@ $BackupRetentionPeriod = 0
 
 $AvailabilityZone = "us-east-1a"
 
-$SecurityGroupName = "default"
+
+
 
 # ============================================================
 # SQL DUMP
@@ -48,19 +48,13 @@ $SecurityGroupName = "default"
 
 $SqlDumpFile = "D:\latestworks\tpo\fb\dbbackup\Dump20260814.sql"
 
+
 # ============================================================
 # AWS SECRETS MANAGER
-#
-# Only the actual password is stored in this secret.
-#
-# Secret name:
-# fresher-buddy/rds/mysql
-#
-# Secret value:
-# YOUR_RDS_PASSWORD
 # ============================================================
 
 $SecretName = "fresher-buddy/rds/mysql"
+
 
 # ============================================================
 # APPLICATION PROPERTY FILES
@@ -72,8 +66,9 @@ $ApplicationPropertiesFiles = @(
     "D:\latestworks\tpo\student\src\main\resources\application-prod.properties"
 )
 
+
 # ============================================================
-# 2. VALIDATE PASSWORD
+# 2. INITIAL VALIDATION
 # ============================================================
 
 if ($MasterPassword -eq "YOUR_RDS_PASSWORD") {
@@ -101,6 +96,7 @@ if ($MasterPassword -match '[/@" ]') {
     exit 1
 }
 
+
 # ============================================================
 # 3. CHECK AWS CLI
 # ============================================================
@@ -118,6 +114,7 @@ if (-not $AwsCommand) {
 }
 
 Write-Host "AWS CLI found." -ForegroundColor Green
+
 
 # ============================================================
 # 4. CHECK AWS CREDENTIALS
@@ -138,12 +135,201 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "AWS credentials are valid." -ForegroundColor Green
 
+
 # ============================================================
-# 5. GET DEFAULT VPC
+# DISPLAY SETUP INFORMATION
 # ============================================================
 
 Write-Host ""
-Write-Host "Getting default VPC..." -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                    CONFIGURATION" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
+Write-Host "AWS Region          : $Region"
+Write-Host "RDS Identifier      : $RdsIdentifier"
+Write-Host "Engine              : $Engine"
+Write-Host "Instance Class      : $DbInstanceClass"
+Write-Host "Database            : $DBName"
+Write-Host "Master Username     : $MasterUsername"
+Write-Host "Availability Zone   : $AvailabilityZone"
+Write-Host "Security Group      : $SecurityGroupName"
+Write-Host "Secret Name         : $SecretName"
+Write-Host "SQL Dump             : $SqlDumpFile"
+
+Write-Host ""
+
+
+# ============================================================
+# 5. CLEANUP CONFIRMATION
+# ============================================================
+
+Write-Host "============================================================" -ForegroundColor Yellow
+Write-Host "                    CLEANUP CONFIRMATION" -ForegroundColor Yellow
+Write-Host "============================================================" -ForegroundColor Yellow
+Write-Host ""
+
+Write-Host "The cleanup phase will check for existing RDS resources." -ForegroundColor Yellow
+Write-Host ""
+
+Write-Host "If the RDS instance exists:" -ForegroundColor Yellow
+Write-Host "  - It will be deleted"
+Write-Host "  - Automated backups will be deleted"
+Write-Host "  - No final snapshot will be created"
+Write-Host "  - The script will WAIT until deletion is complete"
+Write-Host ""
+
+Write-Host "WARNING: Existing RDS data will be permanently deleted." -ForegroundColor Red
+Write-Host ""
+
+$CleanupConfirmation = Read-Host "Type 'yes' to start cleanup"
+
+if ($CleanupConfirmation -ne "yes") {
+
+    Write-Host ""
+    Write-Host "Cleanup cancelled." -ForegroundColor Red
+    exit
+}
+
+
+# ============================================================
+# 6. CLEANUP EXISTING RDS
+# ============================================================
+
+Write-Host ""
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                    CLEANUP STARTED" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
+Write-Host "Checking RDS instance: $RdsIdentifier" -ForegroundColor Cyan
+
+$RdsStatus = aws rds describe-db-instances `
+    --db-instance-identifier $RdsIdentifier `
+    --region $Region `
+    --query "DBInstances[0].DBInstanceStatus" `
+    --output text 2>$null
+
+if (
+    $RdsStatus -eq "None" -or
+    [string]::IsNullOrWhiteSpace($RdsStatus)
+) {
+
+    Write-Host ""
+    Write-Host "RDS instance does not exist." -ForegroundColor Green
+    Write-Host "Nothing to delete." -ForegroundColor Green
+    Write-Host ""
+}
+else {
+
+    Write-Host ""
+    Write-Host "Existing RDS instance found." -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "RDS Identifier : $RdsIdentifier" -ForegroundColor Cyan
+    Write-Host "Current Status : $RdsStatus" -ForegroundColor Cyan
+    Write-Host ""
+
+    Write-Host "Deleting RDS instance..." -ForegroundColor Red
+
+    aws rds delete-db-instance `
+        --db-instance-identifier $RdsIdentifier `
+        --skip-final-snapshot `
+        --delete-automated-backups `
+        --region $Region
+
+    if ($LASTEXITCODE -ne 0) {
+
+        Write-Host ""
+        Write-Host "ERROR: Failed to delete RDS instance." -ForegroundColor Red
+        Write-Host ""
+        exit 1
+    }
+
+    Write-Host ""
+    Write-Host "RDS deletion started." -ForegroundColor Yellow
+    Write-Host "Waiting until RDS is completely deleted..." -ForegroundColor Cyan
+    Write-Host ""
+
+    aws rds wait db-instance-deleted `
+        --db-instance-identifier $RdsIdentifier `
+        --region $Region
+
+    if ($LASTEXITCODE -ne 0) {
+
+        Write-Host ""
+        Write-Host "ERROR: RDS deletion did not complete successfully." -ForegroundColor Red
+        Write-Host ""
+        exit 1
+    }
+
+    Write-Host ""
+    Write-Host "RDS instance deleted successfully." -ForegroundColor Green
+    Write-Host ""
+}
+
+
+# ============================================================
+# CLEANUP COMPLETE
+# ============================================================
+
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host "                    CLEANUP COMPLETE" -ForegroundColor Green
+Write-Host "============================================================" -ForegroundColor Green
+Write-Host ""
+
+
+# ============================================================
+# 7. SETUP CONFIRMATION
+# ============================================================
+
+Write-Host "============================================================" -ForegroundColor Yellow
+Write-Host "                     SETUP CONFIRMATION" -ForegroundColor Yellow
+Write-Host "============================================================" -ForegroundColor Yellow
+Write-Host ""
+
+Write-Host "Cleanup has completed successfully." -ForegroundColor Green
+Write-Host ""
+
+Write-Host "The setup phase will now:" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  1. Get the default VPC"
+Write-Host "  2. Detect your public IP"
+Write-Host "  3. Configure MySQL port 3306"
+Write-Host "  4. Create a new RDS MySQL instance"
+Write-Host "  5. Wait for RDS to become AVAILABLE"
+Write-Host "  6. Create/update AWS Secrets Manager secret"
+Write-Host "  7. Wait until MySQL accepts connections"
+Write-Host "  8. Create database '$DBName'"
+Write-Host "  9. Optionally import SQL dump"
+Write-Host " 10. Update application-prod.properties files"
+Write-Host ""
+
+Write-Host "RDS Endpoint will be publicly accessible only from:" -ForegroundColor Cyan
+Write-Host "    $PublicIp/32" -ForegroundColor Yellow
+Write-Host ""
+
+$SetupConfirmation = Read-Host "Type 'yes' to start RDS setup"
+
+if ($SetupConfirmation -ne "yes") {
+
+    Write-Host ""
+    Write-Host "RDS setup cancelled." -ForegroundColor Red
+    exit
+}
+
+Write-Host ""
+Write-Host "Setup confirmed. Starting RDS setup..." -ForegroundColor Green
+Write-Host ""
+
+
+# ============================================================
+# 8. GET DEFAULT VPC
+# ============================================================
+
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                    GETTING DEFAULT VPC" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
 
 $VpcId = aws ec2 describe-vpcs `
     --region $Region `
@@ -151,9 +337,11 @@ $VpcId = aws ec2 describe-vpcs `
     --query "Vpcs[0].VpcId" `
     --output text
 
-if ($LASTEXITCODE -ne 0 -or
+if (
+    $LASTEXITCODE -ne 0 -or
     [string]::IsNullOrWhiteSpace($VpcId) -or
-    $VpcId -eq "None") {
+    $VpcId -eq "None"
+) {
 
     Write-Host ""
     Write-Host "ERROR: Could not find default VPC." -ForegroundColor Red
@@ -163,8 +351,9 @@ if ($LASTEXITCODE -ne 0 -or
 
 Write-Host "Default VPC: $VpcId" -ForegroundColor Green
 
+
 # ============================================================
-# 6. GET PUBLIC IP
+# 9. GET PUBLIC IP
 # ============================================================
 
 Write-Host ""
@@ -197,8 +386,9 @@ $MyCidr = "$PublicIp/32"
 Write-Host "Public IP : $PublicIp" -ForegroundColor Green
 Write-Host "CIDR      : $MyCidr" -ForegroundColor Green
 
+
 # ============================================================
-# 7. FIND OR CREATE SECURITY GROUP
+# 10. FIND OR CREATE SECURITY GROUP
 # ============================================================
 
 Write-Host ""
@@ -212,8 +402,10 @@ $SecurityGroupId = aws ec2 describe-security-groups `
     --query "SecurityGroups[0].GroupId" `
     --output text
 
-if ($SecurityGroupId -eq "None" -or
-    [string]::IsNullOrWhiteSpace($SecurityGroupId)) {
+if (
+    $SecurityGroupId -eq "None" -or
+    [string]::IsNullOrWhiteSpace($SecurityGroupId)
+) {
 
     Write-Host "Security group does not exist. Creating..." -ForegroundColor Yellow
 
@@ -225,8 +417,10 @@ if ($SecurityGroupId -eq "None" -or
         --query "GroupId" `
         --output text
 
-    if ($LASTEXITCODE -ne 0 -or
-        [string]::IsNullOrWhiteSpace($SecurityGroupId)) {
+    if (
+        $LASTEXITCODE -ne 0 -or
+        [string]::IsNullOrWhiteSpace($SecurityGroupId)
+    ) {
 
         Write-Host ""
         Write-Host "ERROR: Failed to create security group." -ForegroundColor Red
@@ -241,8 +435,9 @@ else {
     Write-Host "Security group already exists: $SecurityGroupId" -ForegroundColor Green
 }
 
+
 # ============================================================
-# 8. CHECK MYSQL 3306 RULE
+# 11. CHECK MYSQL 3306 RULE
 # ============================================================
 
 Write-Host ""
@@ -267,9 +462,11 @@ $Port3306Allowed = $false
 
 foreach ($Permission in $SecurityGroupObject.SecurityGroups[0].IpPermissions) {
 
-    if ($Permission.IpProtocol -eq "tcp" -and
+    if (
+        $Permission.IpProtocol -eq "tcp" -and
         $Permission.FromPort -eq 3306 -and
-        $Permission.ToPort -eq 3306) {
+        $Permission.ToPort -eq 3306
+    ) {
 
         foreach ($IpRange in $Permission.IpRanges) {
 
@@ -286,6 +483,7 @@ foreach ($Permission in $SecurityGroupObject.SecurityGroups[0].IpPermissions) {
     }
 }
 
+
 if ($Port3306Allowed) {
 
     Write-Host "Port 3306 already allows $MyCidr." -ForegroundColor Green
@@ -293,7 +491,7 @@ if ($Port3306Allowed) {
 }
 else {
 
-    Write-Host "Adding port 3306 rule..." -ForegroundColor Yellow
+    Write-Host "Adding port 3306 rule for $MyCidr..." -ForegroundColor Yellow
 
     aws ec2 authorize-security-group-ingress `
         --region $Region `
@@ -313,175 +511,55 @@ else {
     Write-Host "Port 3306 rule added." -ForegroundColor Green
 }
 
-# ============================================================
-# 9. CHECK RDS INSTANCE
-# ============================================================
-
-Write-Host ""
-Write-Host "Checking RDS instance: $RdsIdentifier" -ForegroundColor Cyan
-
-$RdsStatus = aws rds describe-db-instances `
-    --db-instance-identifier $RdsIdentifier `
-    --region $Region `
-    --query "DBInstances[0].DBInstanceStatus" `
-    --output text 2>$null
-
-$RdsCreatedByScript = $false
-
-if ($RdsStatus -eq "None" -or
-    [string]::IsNullOrWhiteSpace($RdsStatus)) {
-
-    Write-Host ""
-    Write-Host "RDS instance does not exist." -ForegroundColor Yellow
-    Write-Host "Creating RDS instance..." -ForegroundColor Cyan
-    Write-Host ""
-
-}
-else {
-
-    Write-Host ""
-    Write-Host "============================================================" -ForegroundColor Yellow
-    Write-Host " RDS INSTANCE ALREADY EXISTS" -ForegroundColor Yellow
-    Write-Host "============================================================" -ForegroundColor Yellow
-    Write-Host ""
-    Write-Host "RDS Identifier : $RdsIdentifier" -ForegroundColor Cyan
-    Write-Host "Current Status : $RdsStatus" -ForegroundColor Cyan
-    Write-Host ""
-
-    $DeleteRdsChoice = Read-Host `
-        "Do you want to DELETE the existing RDS instance '$RdsIdentifier'? (Y/N)"
-
-    if ($DeleteRdsChoice -match "^[Yy]$") {
-
-        Write-Host ""
-        Write-Host "WARNING: This will DELETE the RDS instance." -ForegroundColor Red
-        Write-Host "The database and its data will be permanently removed." -ForegroundColor Red
-        Write-Host ""
-
-        $DeleteConfirmation = Read-Host `
-            "Type DELETE to confirm permanent deletion"
-
-        if ($DeleteConfirmation -ne "DELETE") {
-
-            Write-Host ""
-            Write-Host "Deletion cancelled." -ForegroundColor Yellow
-            Write-Host "Existing RDS instance will be used." -ForegroundColor Green
-            Write-Host ""
-
-        }
-        else {
-
-            Write-Host ""
-            Write-Host "Deleting RDS instance..." -ForegroundColor Red
-            Write-Host ""
-
-            aws rds delete-db-instance `
-                --db-instance-identifier $RdsIdentifier `
-                --skip-final-snapshot `
-                --delete-automated-backups `
-                --region $Region
-
-            if ($LASTEXITCODE -ne 0) {
-
-                Write-Host ""
-                Write-Host "ERROR: Failed to delete RDS instance." -ForegroundColor Red
-                Write-Host ""
-                exit 1
-            }
-
-            Write-Host ""
-            Write-Host "RDS deletion started successfully." -ForegroundColor Yellow
-            Write-Host "Waiting for RDS instance to be completely deleted..." -ForegroundColor Cyan
-            Write-Host ""
-
-            aws rds wait db-instance-deleted `
-                --db-instance-identifier $RdsIdentifier `
-                --region $Region
-
-            if ($LASTEXITCODE -ne 0) {
-
-                Write-Host ""
-                Write-Host "ERROR: RDS deletion did not complete successfully." -ForegroundColor Red
-                Write-Host ""
-                exit 1
-            }
-
-            Write-Host ""
-            Write-Host "RDS instance deleted successfully." -ForegroundColor Green
-            Write-Host ""
-
-            Write-Host "Creating a new RDS instance..." -ForegroundColor Cyan
-        }
-    }
-    else {
-
-        Write-Host ""
-        Write-Host "RDS deletion skipped." -ForegroundColor Yellow
-        Write-Host "Existing RDS instance will be used." -ForegroundColor Green
-        Write-Host ""
-    }
-}
 
 # ============================================================
-# CREATE RDS IF IT DOES NOT EXIST
-# ============================================================
-
-$RdsStatusAfterDelete = aws rds describe-db-instances `
-    --db-instance-identifier $RdsIdentifier `
-    --region $Region `
-    --query "DBInstances[0].DBInstanceStatus" `
-    --output text 2>$null
-
-if ($RdsStatusAfterDelete -eq "None" -or
-    [string]::IsNullOrWhiteSpace($RdsStatusAfterDelete)) {
-
-    Write-Host ""
-    Write-Host "Creating RDS instance..." -ForegroundColor Cyan
-    Write-Host ""
-
-    aws rds create-db-instance `
-        --db-instance-identifier $RdsIdentifier `
-        --db-instance-class $DbInstanceClass `
-        --engine $Engine `
-        --allocated-storage $AllocatedStorage `
-        --master-username $MasterUsername `
-        --master-user-password $MasterPassword `
-        --db-name $DBName `
-        --vpc-security-group-ids $SecurityGroupId `
-        --availability-zone $AvailabilityZone `
-        --backup-retention-period $BackupRetentionPeriod `
-        --publicly-accessible `
-        --storage-encrypted `
-        --copy-tags-to-snapshot `
-        --region $Region
-
-    if ($LASTEXITCODE -ne 0) {
-
-        Write-Host ""
-        Write-Host "ERROR: Failed to create RDS instance." -ForegroundColor Red
-        Write-Host ""
-        exit 1
-    }
-
-    $RdsCreatedByScript = $true
-
-    Write-Host ""
-    Write-Host "RDS creation started successfully." -ForegroundColor Green
-
-}
-else {
-
-    Write-Host ""
-    Write-Host "Using existing RDS instance." -ForegroundColor Green
-    Write-Host "Current status: $RdsStatusAfterDelete" -ForegroundColor Green
-}
-
-# ============================================================
-# 10. WAIT FOR RDS AVAILABLE
+# 12. CREATE RDS
 # ============================================================
 
 Write-Host ""
-Write-Host "Waiting for RDS instance to become available..." -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                    CREATING RDS MYSQL" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
+aws rds create-db-instance `
+    --db-instance-identifier $RdsIdentifier `
+    --db-instance-class $DbInstanceClass `
+    --engine $Engine `
+    --allocated-storage $AllocatedStorage `
+    --master-username $MasterUsername `
+    --master-user-password $MasterPassword `
+    --db-name $DBName `
+    --vpc-security-group-ids $SecurityGroupId `
+    --availability-zone $AvailabilityZone `
+    --backup-retention-period $BackupRetentionPeriod `
+    --publicly-accessible `
+    --storage-encrypted `
+    --copy-tags-to-snapshot `
+    --region $Region
+
+if ($LASTEXITCODE -ne 0) {
+
+    Write-Host ""
+    Write-Host "ERROR: Failed to create RDS instance." -ForegroundColor Red
+    Write-Host ""
+    exit 1
+}
+
+Write-Host ""
+Write-Host "RDS creation started successfully." -ForegroundColor Green
+
+
+# ============================================================
+# 13. WAIT FOR RDS AVAILABLE
+# ============================================================
+
+Write-Host ""
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                 WAITING FOR RDS AVAILABLE" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
 Write-Host "This may take several minutes." -ForegroundColor Yellow
 Write-Host ""
 
@@ -500,8 +578,9 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ""
 Write-Host "RDS instance is AVAILABLE." -ForegroundColor Green
 
+
 # ============================================================
-# 11. GET RDS ENDPOINT
+# 14. GET RDS ENDPOINT
 # ============================================================
 
 Write-Host ""
@@ -519,8 +598,10 @@ $RdsPort = aws rds describe-db-instances `
     --query "DBInstances[0].Endpoint.Port" `
     --output text
 
-if ([string]::IsNullOrWhiteSpace($RdsEndpoint) -or
-    $RdsEndpoint -eq "None") {
+if (
+    [string]::IsNullOrWhiteSpace($RdsEndpoint) -or
+    $RdsEndpoint -eq "None"
+) {
 
     Write-Host ""
     Write-Host "ERROR: Could not get RDS endpoint." -ForegroundColor Red
@@ -533,13 +614,17 @@ Write-Host "RDS Endpoint : $RdsEndpoint" -ForegroundColor Green
 Write-Host "RDS Port     : $RdsPort" -ForegroundColor Green
 Write-Host "Database     : $DBName" -ForegroundColor Green
 
+
 # ============================================================
-# 12. CREATE / UPDATE AWS SECRET
-#
-# SECRET CONTAINS ONLY PASSWORD
+# 15. CREATE / UPDATE AWS SECRET
 # ============================================================
 
 Write-Host ""
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "                 AWS SECRETS MANAGER" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host ""
+
 Write-Host "Checking AWS Secrets Manager..." -ForegroundColor Cyan
 
 $SecretExists = aws secretsmanager describe-secret `
@@ -549,41 +634,22 @@ $SecretExists = aws secretsmanager describe-secret `
 if ($LASTEXITCODE -eq 0) {
 
     Write-Host "Secret already exists." -ForegroundColor Yellow
+    Write-Host "Updating secret with new RDS password..." -ForegroundColor Cyan
 
-    # --------------------------------------------------------
-    # Only update the secret when RDS was created by this
-    # script.
-    #
-    # If RDS already existed, do NOT overwrite its password
-    # with the value from this script.
-    # --------------------------------------------------------
+    aws secretsmanager put-secret-value `
+        --secret-id $SecretName `
+        --secret-string $MasterPassword `
+        --region $Region
 
-    if ($RdsCreatedByScript) {
-
-        Write-Host "Updating secret with new RDS password..." -ForegroundColor Cyan
-
-        aws secretsmanager put-secret-value `
-            --secret-id $SecretName `
-            --secret-string $MasterPassword `
-            --region $Region
-
-        if ($LASTEXITCODE -ne 0) {
-
-            Write-Host ""
-            Write-Host "ERROR: Failed to update AWS secret." -ForegroundColor Red
-            Write-Host ""
-            exit 1
-        }
-
-        Write-Host "Secret updated successfully." -ForegroundColor Green
-
-    }
-    else {
+    if ($LASTEXITCODE -ne 0) {
 
         Write-Host ""
-        Write-Host "Existing RDS detected." -ForegroundColor Yellow
-        Write-Host "Existing AWS secret was NOT overwritten." -ForegroundColor Green
+        Write-Host "ERROR: Failed to update AWS secret." -ForegroundColor Red
+        Write-Host ""
+        exit 1
     }
+
+    Write-Host "Secret updated successfully." -ForegroundColor Green
 
 }
 else {
@@ -607,23 +673,27 @@ else {
     Write-Host "Secret created successfully." -ForegroundColor Green
 }
 
+
 # ============================================================
-# 13. TEST MYSQL CONNECTION
+# 16. WAIT FOR MYSQL CONNECTION
 # ============================================================
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " WAITING FOR MYSQL CONNECTION" -ForegroundColor Cyan
+Write-Host "               WAITING FOR MYSQL CONNECTION" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
 $env:MYSQL_PWD = $MasterPassword
 
 $MysqlConnected = $false
-$MaxMysqlAttempts = 20
+$MaxMysqlAttempts = 30
 $MysqlAttempt = 0
 
-while (-not $MysqlConnected -and $MysqlAttempt -lt $MaxMysqlAttempts) {
+while (
+    -not $MysqlConnected -and
+    $MysqlAttempt -lt $MaxMysqlAttempts
+) {
 
     $MysqlAttempt++
 
@@ -643,7 +713,6 @@ while (-not $MysqlConnected -and $MysqlAttempt -lt $MaxMysqlAttempts) {
         Write-Host ""
         Write-Host "MySQL connection successful." -ForegroundColor Green
         Write-Host ""
-
     }
     else {
 
@@ -658,6 +727,7 @@ while (-not $MysqlConnected -and $MysqlAttempt -lt $MaxMysqlAttempts) {
     }
 }
 
+
 if (-not $MysqlConnected) {
 
     Write-Host ""
@@ -671,8 +741,9 @@ if (-not $MysqlConnected) {
 
 Write-Host "MySQL connection successful." -ForegroundColor Green
 
+
 # ============================================================
-# 14. CREATE DATABASE
+# 17. CREATE DATABASE
 # ============================================================
 
 Write-Host ""
@@ -697,14 +768,20 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host "Database '$DBName' is ready." -ForegroundColor Green
 
+
 # ============================================================
-# 15. IMPORT SQL DUMP
+# 18. IMPORT SQL DUMP
 # ============================================================
 
 if (Test-Path $SqlDumpFile) {
 
     Write-Host ""
-    Write-Host "SQL dump found:" -ForegroundColor Cyan
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host "                    SQL DUMP FOUND" -ForegroundColor Cyan
+    Write-Host "============================================================" -ForegroundColor Cyan
+    Write-Host ""
+
+    Write-Host "SQL dump:" -ForegroundColor Cyan
     Write-Host $SqlDumpFile -ForegroundColor Gray
     Write-Host ""
 
@@ -739,6 +816,7 @@ if (Test-Path $SqlDumpFile) {
     }
     else {
 
+        Write-Host ""
         Write-Host "SQL import skipped." -ForegroundColor Yellow
     }
 
@@ -751,8 +829,9 @@ else {
     Write-Host "Skipping SQL import." -ForegroundColor Yellow
 }
 
+
 # ============================================================
-# 16. VERIFY TABLE COUNT
+# 19. VERIFY TABLE COUNT
 # ============================================================
 
 Write-Host ""
@@ -771,22 +850,14 @@ if ($LASTEXITCODE -eq 0) {
     Write-Host "Table count: $TableCount" -ForegroundColor Green
 }
 
+
 # ============================================================
-# 17. UPDATE APPLICATION.PROPERTIES
-#
-# ALL THREE FILES:
-#
-# fb
-# exam
-# student
-#
-# jdbc.password = SECRET NAME
-# NOT ACTUAL PASSWORD
+# 20. UPDATE APPLICATION.PROPERTIES
 # ============================================================
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " Updating application-prod.properties" -ForegroundColor Cyan
+Write-Host "       UPDATING application-prod.properties" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -798,8 +869,9 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
     Write-Host "Processing:" -ForegroundColor Cyan
     Write-Host $ApplicationPropertiesFile -ForegroundColor Gray
 
+
     # --------------------------------------------------------
-    # Check file
+    # CHECK FILE
     # --------------------------------------------------------
 
     if (-not (Test-Path $ApplicationPropertiesFile)) {
@@ -810,8 +882,9 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
         continue
     }
 
+
     # --------------------------------------------------------
-    # Create backup
+    # CREATE BACKUP
     # --------------------------------------------------------
 
     $BackupPropertiesFile = "$ApplicationPropertiesFile.backup"
@@ -832,8 +905,9 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
         Write-Host "WARNING: Could not create backup." -ForegroundColor Yellow
     }
 
+
     # --------------------------------------------------------
-    # Read properties file
+    # READ PROPERTIES FILE
     # --------------------------------------------------------
 
     try {
@@ -849,8 +923,9 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
         continue
     }
 
+
     # ========================================================
-    # jdbc.url
+    # JDBC URL
     # ========================================================
 
     if ($PropertiesContent -match '(?m)^\s*jdbc\.url\s*=') {
@@ -869,7 +944,7 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
 
 
     # ========================================================
-    # jdbc.schemaName
+    # JDBC SCHEMA NAME
     # ========================================================
 
     if ($PropertiesContent -match '(?m)^\s*jdbc\.schemaName\s*=') {
@@ -886,8 +961,9 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
         $PropertiesContent += "`r`njdbc.schemaName=$DBName"
     }
 
+
     # ========================================================
-    # hostname
+    # HOSTNAME
     # ========================================================
 
     if ($PropertiesContent -match '(?m)^\s*hostname\s*=') {
@@ -903,6 +979,26 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
 
         $PropertiesContent += "`r`nhostname=$RdsEndpoint"
     }
+
+
+    # ========================================================
+    # JDBC PASSWORD = SECRET NAME
+    # ========================================================
+
+    if ($PropertiesContent -match '(?m)^\s*jdbc\.password\s*=') {
+
+        $PropertiesContent = [regex]::Replace(
+            $PropertiesContent,
+            '(?m)^\s*jdbc\.password\s*=.*$',
+            "jdbc.password=$SecretName"
+        )
+
+    }
+    else {
+
+        $PropertiesContent += "`r`njdbc.password=$SecretName"
+    }
+
 
     # ========================================================
     # SAVE FILE
@@ -921,7 +1017,8 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
         Write-Host ""
         Write-Host "Properties:" -ForegroundColor Cyan
         Write-Host "jdbc.url=$JdbcUrl"
-		Write-Host "jdbc.schemaName=$DBName"
+        Write-Host "jdbc.password=$SecretName"
+        Write-Host "jdbc.schemaName=$DBName"
         Write-Host "hostname=$RdsEndpoint"
 
     }
@@ -932,19 +1029,21 @@ foreach ($ApplicationPropertiesFile in $ApplicationPropertiesFiles) {
     }
 }
 
+
 # ============================================================
-# 18. REMOVE MYSQL PASSWORD FROM ENVIRONMENT
+# 21. REMOVE MYSQL PASSWORD FROM ENVIRONMENT
 # ============================================================
 
 Remove-Item Env:\MYSQL_PWD -ErrorAction SilentlyContinue
 
+
 # ============================================================
-# 19. FINAL INFORMATION
+# 22. FINAL INFORMATION
 # ============================================================
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " RDS SETUP COMPLETED" -ForegroundColor Green
+Write-Host "                  RDS SETUP COMPLETED" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
 Write-Host ""
 
@@ -980,6 +1079,7 @@ foreach ($File in $ApplicationPropertiesFiles) {
 Write-Host ""
 Write-Host "All application files use:" -ForegroundColor Cyan
 Write-Host ""
+
 Write-Host "jdbc.url=jdbc:mysql://$RdsEndpoint`:$RdsPort/$DBName"
 Write-Host "jdbc.password=$SecretName"
 Write-Host "jdbc.schemaName=$DBName"
@@ -995,6 +1095,6 @@ Write-Host "application-prod.properties.backup" -ForegroundColor DarkGray
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " DONE" -ForegroundColor Green
+Write-Host "                         DONE" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
 Write-Host ""

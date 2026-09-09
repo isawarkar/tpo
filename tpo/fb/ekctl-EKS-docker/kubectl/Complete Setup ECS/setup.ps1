@@ -17,7 +17,8 @@ $AwsRegion = "us-east-1"
 # ============================================================
 
 $RootDomain = "fresherbuddy.in"
-
+$SecurityGroupName = "FresherBuddy-SG"
+$Region = "us-east-1"
 $CertificateDomains = @(
     "fresherbuddy.in",
     "exam.fresherbuddy.in",
@@ -1977,6 +1978,40 @@ try {
         Write-Host `
             "✅ Docker Desktop is already running." `
             -ForegroundColor Green
+    }
+
+
+    # ========================================================
+    # SECURITY GROUP
+    # ========================================================
+
+    Write-Host ""
+    Write-Host "===== SECURITY GROUP SETUP =====" `
+        -ForegroundColor Cyan
+
+    $sgChoice = Read-Host `
+        "Do you want to CREATE/UPDATE Security Group? (YES / NO)"
+
+    if ($sgChoice.Trim().ToUpper() -eq "YES") {
+
+        Write-Host ""
+        Write-Host `
+            "Creating/Updating Security Group..." `
+            -ForegroundColor Green
+
+        $sgScript = Join-Path `
+            $BaseDir `
+            "createSecurityGroup.ps1"
+
+        Invoke-SetupScript `
+            -ScriptPath $sgScript `
+            -Description "Security Group Creation"
+    }
+    else {
+
+        Write-Host `
+            "Skipping Security Group creation." `
+            -ForegroundColor Yellow
     }
 
 
