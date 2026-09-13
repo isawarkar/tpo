@@ -12,12 +12,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.apache.catalina.core.ApplicationPart;
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
@@ -59,7 +61,9 @@ public class UploadQuestions {
 		byte[] bArray = null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Questions.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Questions> cq = cb.createQuery(Questions.class);
+			Root<Questions> root = cq.from(Questions.class);
 			NativeQuery<String> query = null;
 			List<String> examList = null;
 			if (examName == null || "".equals(examName)) {
@@ -75,8 +79,8 @@ public class UploadQuestions {
 				examList.add(examName);
 			}
 			if (examList != null && examList.size() > 0) {
-				criteria.add(Restrictions.in("id.qtype", examList));
-				list = criteria.list();
+				cq.where(root.get("id").get("qtype").in(examList));
+				list = session.createQuery(cq).getResultList();
 				if (list != null) {
 					String reportName = "FB_" +  "QList_" + AdminUser.getUser().getUserName() + "_" + TpoUtil.getDateToStringYYYYMMdd(new Date());
 					bArray =ExcelHandler.generateExam(list, reportName);

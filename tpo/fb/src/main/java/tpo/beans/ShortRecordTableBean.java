@@ -11,11 +11,14 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -141,21 +144,26 @@ public class ShortRecordTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Shortlist.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Shortlist> cq = cb.createQuery(Shortlist.class);
+			Root<Shortlist> root = cq.from(Shortlist.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String userName = AdminUser.getUser().getUserName();
-			criteria.add(Restrictions.eq("createdBy", userName));
+			predicates.add(cb.equal(root.get("createdBy"), userName));
 			String sqlStr = "select count(fileName) from shortlist where createdBy='" + userName + "'";
 
 			if (fileName != null && !fileName.equals("")) {
-				criteria.add(Restrictions.ilike("fileName", "%" + fileName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("fileName")), "%" + fileName.toLowerCase() + "%"));
 				sqlStr = sqlStr + " and fileName like '%" + fileName + "%'";
 			}
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			NativeQuery<BigInteger> query = session.createSQLQuery(sqlStr);
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			shortlistList = criteria.list();
+			shortlistList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

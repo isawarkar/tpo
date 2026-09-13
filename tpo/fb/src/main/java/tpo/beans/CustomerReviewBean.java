@@ -9,7 +9,10 @@ package tpo.beans;
 
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
@@ -82,8 +85,11 @@ public class CustomerReviewBean extends Parent {
 
 	public List<CustomerReview> getReviewList() {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(CustomerReview.class);
-		List<CustomerReview> customerReviews = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<CustomerReview> cq = cb.createQuery(CustomerReview.class);
+		Root<CustomerReview> root = cq.from(CustomerReview.class);
+		cq.select(root);
+		List<CustomerReview> customerReviews = session.createQuery(cq).getResultList();
 		return customerReviews;
 	}
 

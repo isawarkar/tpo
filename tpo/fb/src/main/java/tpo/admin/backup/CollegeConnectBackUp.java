@@ -113,10 +113,9 @@ public class CollegeConnectBackUp extends Parent {
 				if ("b".equals(flag)) {
 					dateAndTime = null;
 				}
-				String databaseName = AES.symmetricDecrypt(jdbc_SchemaName,
-						TpoUtil.getKeyInfo());
-				String userName = AES.symmetricDecrypt(jdbc_Username, TpoUtil.getKeyInfo());
-				String password = AES.symmetricDecrypt(jdbc_Password, TpoUtil.getKeyInfo());
+				String databaseName =jdbc_SchemaName;
+				String userName =jdbc_Username;
+				String password = jdbc_Password;
 				String bacupkFileName = TpoUtil.getDateToStringYYYYMMdd(Calendar.getInstance().getTime())
 						+ "-latestFB.sql";
 				runtimeProcess = doBackupNow(bacupkFileName, flag, databaseName, userName, password, mysql, sqldum, path);

@@ -29,13 +29,14 @@ import javax.faces.event.ActionEvent;
 import javax.faces.event.AjaxBehaviorEvent;
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.HttpServletResponse;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.component.input.SuggestionField;
 import org.openfaces.event.AjaxActionEvent;
@@ -586,9 +587,11 @@ public class StudentRegistrationBean extends Parent {
 
 	private void sendreferralEmail(Session session, EmailUtil emailUtill) throws MessagingException {
 		int totalReferal = 0;
-		Criteria criteria = session.createCriteria(ReferralHistory.class);
-		criteria.add(Restrictions.eq("referredBY", referralHistory.getReferredBY()));
-		List<ReferralHistory> list = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<ReferralHistory> cq = cb.createQuery(ReferralHistory.class);
+		Root<ReferralHistory> root = cq.from(ReferralHistory.class);
+		cq.where(cb.equal(root.get("referredBY"), referralHistory.getReferredBY()));
+		List<ReferralHistory> list = session.createQuery(cq).getResultList();
 		if (list != null && !list.isEmpty()) {
 			totalReferal = list.size();
 		}

@@ -7,12 +7,13 @@
  */
 package tpo.beans;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,9 +51,12 @@ public class CollegeBean {
 		try {
 			Session session = sessionFactory.getCurrentSession();
 			if (CCPConstant.CREATE.equals(currentDocMode)) {
-				Criteria criteria = session.createCriteria(College.class).setProjection(Projections.property("collegeName"));
-				criteria.add(Restrictions.eq("collegeName", college.getCollegeName()));
-				String collegeName = (String)criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<String> cq = cb.createQuery(String.class);
+				Root<College> root = cq.from(College.class);
+				cq.select(root.get("collegeName"));
+				cq.where(cb.equal(root.get("collegeName"), college.getCollegeName()));
+				String collegeName = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (collegeName == null) {
 					Logindetails logindetails = (Logindetails) session.get(
 							Logindetails.class, AdminUser.getUser()

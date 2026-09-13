@@ -12,11 +12,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
@@ -144,27 +147,31 @@ public class ProjectTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Project.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Project> cq = cb.createQuery(Project.class);
+			Root<Project> root = cq.from(Project.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			AdminUser user = AdminUser.getUser();
 			List<String> userList = user.getUserList();
-			criteria.add(Restrictions.in("createdBy", userList));
+			predicates.add(root.get("createdBy").in(userList));
 			String queryStr = "select count(projectname) from project where createdBy in("+TpoUtil.getComaSeprateValue(userList)+")";
 			NativeQuery<BigInteger> query;
 			if (projectName != null && !projectName.equals("")) {
-				criteria.add(Restrictions.ilike("projectname", "%" + projectName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("projectname")), "%" + projectName.toLowerCase() + "%"));
 				queryStr = queryStr + " and projectname like '%" + projectName + "%'";
 			}
 			if (projectId != null && !projectId.equals("")) {
-				criteria.add(Restrictions.ilike("projectid", "%" + projectId + "%"));
+				predicates.add(cb.like(cb.lower(root.get("projectid")), "%" + projectId.toLowerCase() + "%"));
 				queryStr = queryStr + " and projectid like '%" + projectId + "%'";
 			}
 			query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize()
-					* (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			projectList = criteria.list();
+			projectList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

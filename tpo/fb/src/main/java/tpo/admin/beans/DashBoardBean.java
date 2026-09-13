@@ -16,13 +16,14 @@ import java.math.BigInteger;
 import java.util.Calendar;
 
 import javax.faces.context.FacesContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.HttpServletResponse;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -275,12 +276,21 @@ public class DashBoardBean extends Parent {
 				CommandLink link = (CommandLink) event.getSource();
 				if (link != null) {
 					String noticeName = (String) link.getValue();
-					Criteria criteria = session.createCriteria(Notice.class);
-					criteria.add(Restrictions.eq("noticeName", noticeName));
-					criteria.add(Restrictions.in("createdBy", supperUser));
+
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+					Root<Notice> root = cq.from(Notice.class);
+					// NOTE: assumes `supperUser` (inherited from Parent) is a List<String>.
+					// If it's actually a String[]/varargs field instead, change this call to:
+					//   root.get("createdBy").in((Object[]) supperUser)
+					cq.where(
+							cb.equal(root.get("noticeName"), noticeName),
+							root.get("createdBy").in(supperUser));
+
+					Notice notice = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 					StudentRegistrationBean bean = (StudentRegistrationBean)TpoUtil.getManagedBean(StudentRegistrationBean.class.getSimpleName());
 							if(bean != null) {
-								bean.setNotice((Notice) criteria.uniqueResult());
+								bean.setNotice(notice);
 							}
 				}
 			}

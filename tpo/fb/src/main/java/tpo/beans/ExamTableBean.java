@@ -15,13 +15,14 @@ import java.util.Map;
 
 import javax.faces.component.UIComponent;
 import javax.faces.component.html.HtmlInputHidden;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.chart.ChartModel;
 import org.openfaces.component.chart.PlainModel;
@@ -139,25 +140,30 @@ public class ExamTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Exam.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Exam> cq = cb.createQuery(Exam.class);
+			Root<Exam> root = cq.from(Exam.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String userName = AdminUser.getUser().getUserName();
 			List<String> userList = AdminUser.getUser().getUserList();
-			criteria.add(Restrictions.in("createdBy", userList));
+			predicates.add(root.get("createdBy").in(userList));
 			String queryStr = "select count(testname) from exam where createdBy in ("
 					+ TpoUtil.getComaSeprateValue(userList) + ")";
 
 			if (examName != null && !"".equals(examName)) {
-				criteria.add(Restrictions.like("testname", "%" + examName + "%").ignoreCase());
+				predicates.add(cb.like(cb.lower(root.get("testname")), "%" + examName.toLowerCase() + "%"));
 				queryStr = queryStr + " and testname like '%" + examName + "%'";
 			}
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
-			criteria.addOrder(Order.asc("testname"));
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("testname")));
 
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			examList = criteria.list();
+			examList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			if (examList != null && examList.size() > 0) {
 				for (Exam exam : examList) {
 					query = session.createSQLQuery(
@@ -295,10 +301,12 @@ public class ExamTableBean {
 				if (components != null) {
 					HtmlInputHidden hidden = (HtmlInputHidden)components.get(1);
 					session = sessionFactory.getCurrentSession();
-					Criteria criteria = session.createCriteria(Result.class);
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<Result> cq = cb.createQuery(Result.class);
+					Root<Result> root = cq.from(Result.class);
 					clickedTestName = (String) hidden.getValue();
-					criteria.add(Restrictions.in("testName", clickedTestName));
-					resultList = criteria.list();
+					cq.where(cb.equal(root.get("testName"), clickedTestName));
+					resultList = session.createQuery(cq).getResultList();
 					if(resultList == null || resultList.isEmpty()){
 						UIBackingBean.setInfoMessage(
 								FbMessageUtil.getLabel("No_one_has_given_this_exam"));

@@ -12,13 +12,15 @@ import java.util.Calendar;
 import java.util.List;
 
 import javax.faces.context.FacesContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.HttpServletResponse;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,10 +72,13 @@ public class AllDocumentsBean implements Serializable {
 				.getManagedBean(StudentRegistrationBean.class.getSimpleName());
 		Session session = sessionFactory.getCurrentSession();
 		if (bean != null && session != null) {
-			Criteria criteria = session.createCriteria(DocumentList.class);
-			criteria.add(Restrictions.eq("documentID.rollnumber", bean.getRegistration().getRollnumber()));
-			criteria.add(Restrictions.eq("documentID.documentName", docName));
-			DocumentList documentList = (DocumentList) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+			Root<DocumentList> root = cq.from(DocumentList.class);
+			cq.where(
+					cb.equal(root.get("documentID").get("rollnumber"), bean.getRegistration().getRollnumber()),
+					cb.equal(root.get("documentID").get("documentName"), docName));
+			DocumentList documentList = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (documentList != null) {
 				flag = true;
 			}
@@ -152,21 +157,26 @@ public class AllDocumentsBean implements Serializable {
 					.getManagedBean(StudentRegistrationBean.class.getSimpleName());
 			Session session = sessionFactory.getCurrentSession();
 			if (bean != null && session != null) {
-				Criteria criteria = session.createCriteria(DocumentList.class);
-				criteria.add(Restrictions.eq("documentID.rollnumber", bean.getRegistration().getRollnumber()));
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+				Root<DocumentList> root = cq.from(DocumentList.class);
+				List<Predicate> predicates = new ArrayList<Predicate>();
+				predicates.add(cb.equal(root.get("documentID").get("rollnumber"), bean.getRegistration().getRollnumber()));
 				String sqlStr = "select count(documentName) from documentlist where rollnumber='"
 						+ bean.getRegistration().getRollnumber() + "'";
 
 				if (documentName != null && !documentName.equals("")) {
-					criteria.add(Restrictions.ilike("documentID.documentName", "%" + documentName + "%"));
+					predicates.add(cb.like(cb.lower(root.get("documentID").get("documentName")), "%" + documentName.toLowerCase() + "%"));
 					sqlStr = sqlStr + " and documentName like '%" + documentName + "%'";
 				}
-				criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-				criteria.setMaxResults(pagination.getPageSize());
+				cq.where(predicates.toArray(new Predicate[0]));
 				NativeQuery<?> query = session.createSQLQuery(sqlStr);
 				BigInteger totalCount = (BigInteger) query.uniqueResult();
 				pagination.setTotalDisplayRecords(totalCount.intValue());
-				allDocumentList = criteria.list();
+				allDocumentList = session.createQuery(cq)
+						.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+						.setMaxResults(pagination.getPageSize())
+						.getResultList();
 			}
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());

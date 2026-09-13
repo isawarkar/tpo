@@ -11,8 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
@@ -71,8 +73,11 @@ public class NewsLetterBean extends Parent {
 	public void sendMessage() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(NewsLetter.class);
-			List<NewsLetter> list = criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<NewsLetter> cq = cb.createQuery(NewsLetter.class);
+			Root<NewsLetter> root = cq.from(NewsLetter.class);
+			cq.select(root);
+			List<NewsLetter> list = session.createQuery(cq).getResultList();
 			List<String> email = new ArrayList<String>(1);
 			if (list != null && list.size() > 0) {
 				EmailUtil emailUtill = getEmailInstance();

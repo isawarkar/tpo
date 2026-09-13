@@ -14,13 +14,14 @@ import java.util.List;
 
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -194,27 +195,32 @@ public class CompanyTableBean {
 		try {
 			totalStudents = 0;
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Company.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+			Root<Company> root = cq.from(Company.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String userName = AdminUser.getUser().getUserName();
 			List<String> userNames = AdminUser.getUser().getUserList();
-			criteria.add(Restrictions.in("createdBy", userNames));
-			criteria.addOrder(Order.asc("createdBy"));
+			predicates.add(root.get("createdBy").in(userNames));
 			String queryStr = "select count(companyName) from company where createdBy in("
 					+ TpoUtil.getComaSeprateValue(userNames) + ")";
 			if (companyName != null && !companyName.equals("")) {
-				criteria.add(Restrictions.ilike("companyname", "%" + companyName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("companyname")), "%" + companyName.toLowerCase() + "%"));
 				queryStr = queryStr + " and companyname like '%" + companyName + "%'";
 			}
 			if (companyID != null) {
-				criteria.add(Restrictions.eq("companyID", companyID));
+				predicates.add(cb.equal(root.get("companyID"), companyID));
 				queryStr = queryStr + " and companyID = " + companyID + "";
 			}
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("createdBy")));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			companyList = criteria.list();
+			companyList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			if (companyList != null && !companyList.isEmpty()) {
 				ChartBean bean = (ChartBean) TpoUtil.getManagedBean(ChartBean.class.getSimpleName());
 				if (bean != null) {

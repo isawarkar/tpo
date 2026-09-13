@@ -17,14 +17,15 @@ import java.util.List;
 
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.Part;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -166,9 +167,12 @@ public class CreateUser extends Parent{
 	}
 
 	public boolean isUserExistForCreate(Session session) {
-		Criteria criteria = session.createCriteria(Logindetails.class).setProjection(Projections.property("userName"));
-		criteria.add(Restrictions.eq("userName", logindetails.getUserName()));
-		String userName = (String) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<String> cq = cb.createQuery(String.class);
+		Root<Logindetails> root = cq.from(Logindetails.class);
+		cq.select(root.get("userName"));
+		cq.where(cb.equal(root.get("userName"), logindetails.getUserName()));
+		String userName = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (userName != null) {
 			userName = null;
 			return true;
@@ -180,14 +184,18 @@ public class CreateUser extends Parent{
 	public Logindetails isUserExist(Session session) {
 		Logindetails userinfo = null;
 		try {
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("userName", logindetails.getUserName()));
-			criteria.add(Restrictions.eq("password", Encryption.getEncryptedString(logindetails.getPassword())));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.equal(root.get("userName"), logindetails.getUserName()));
+			predicates.add(cb.equal(root.get("password"), Encryption.getEncryptedString(logindetails.getPassword())));
 			AdminUser user = AdminUser.getUser();
 			if (user != null && user.getUserName() != null && !user.getUserName().equals(logindetails.getUserName())) {
-				criteria.add(Restrictions.eq("createdBy", user.getUser().getUserName()));
+				predicates.add(cb.equal(root.get("createdBy"), user.getUser().getUserName()));
 			}
-			userinfo = (Logindetails) criteria.uniqueResult();
+			cq.where(predicates.toArray(new Predicate[0]));
+			userinfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());

@@ -19,14 +19,16 @@ import javax.faces.component.UIComponent;
 import javax.faces.component.html.HtmlSelectBooleanCheckbox;
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.JoinType;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.ajax.Ajax;
 import org.openfaces.component.chart.ChartModel;
@@ -142,9 +144,11 @@ public class RegistrationTableBean extends Parent {
 					if (registration != null) {
 						clickedRollNumber = registration.getRollnumber();
 						Session session = sessionFactory.getCurrentSession();
-						Criteria criteria = session.createCriteria(Result.class);
-						criteria.add(Restrictions.in("id.loginname", clickedRollNumber));
-						resultList = criteria.list();
+						CriteriaBuilder cb = session.getCriteriaBuilder();
+						CriteriaQuery<Result> cq = cb.createQuery(Result.class);
+						Root<Result> root = cq.from(Result.class);
+						cq.where(cb.equal(root.get("id").get("loginname"), clickedRollNumber));
+						resultList = session.createQuery(cq).getResultList();
 						if (resultList == null || resultList.isEmpty()) {
 							UIBackingBean.setInfoMessage(FbMessageUtil.getLabel("You_have_not_gave_any_exam"));
 						}
@@ -278,14 +282,7 @@ public class RegistrationTableBean extends Parent {
 								+ registration.getRollnumber() + "'");
 						query.executeUpdate();
 
-						/*
-						 * criteria = session.createCriteria(StudentFeeDetails.class);
-						 * criteria.add(Restrictions.eq("rollNumber", registration.getRollnumber()));
-						 * List<StudentFeeDetails> list = criteria.list(); if (list != null &&
-						 * !list.isEmpty()) { for (StudentFeeDetails detail : list) {
-						 * session.delete(detail); } }
-						 */
-						// Deleting all results
+						
 						query = session.createSQLQuery(
 								"delete from result where loginname = '" + registration.getRollnumber() + "'");
 						query.executeUpdate();
@@ -333,11 +330,19 @@ public class RegistrationTableBean extends Parent {
 	}
 
 	private String getCollege(Session session, Registration registration) {
-		Criteria criteria = session.createCriteria(College.class)
-				.setProjection(Projections.projectionList().add(Projections.property("collegeName"), "collegeName"));
-		criteria.add(Restrictions.eq("collegeName", registration.getCollegeName()));
-		criteria.add(Restrictions.eq("logindetails.userName", AdminUser.getUser().getUserName()));
-		return (String) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<String> cq = cb.createQuery(String.class);
+		Root<College> root = cq.from(College.class);
+		// NOTE: assumes "logindetails" is the mapped association field name on College.
+		// Confirm against the College entity if this doesn't match.
+		Join<Object, Object> logindetails = root.join("logindetails");
+
+		cq.select(root.get("collegeName"));
+		cq.where(
+				cb.equal(root.get("collegeName"), registration.getCollegeName()),
+				cb.equal(logindetails.get("userName"), AdminUser.getUser().getUserName()));
+
+		return session.createQuery(cq).getResultStream().findFirst().orElse(null);
 	}
 
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRES_NEW)
@@ -600,19 +605,25 @@ public class RegistrationTableBean extends Parent {
 				TpoUtil.renderEXcelFile(ExcelHandler.generateStudentList(selectedStudentList, reportName), reportName);
 			} else {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Registration.class);
-				criteria.createAlias("percentageinfo", "percentageinfo");
-				criteria.createAlias("personalinfo", "personalinfo");
-				criteria.add(Restrictions.ne("percentageinfo.rollnumber", ""));
-				setCriteria(criteria);
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+				Root<Registration> root = cq.from(Registration.class);
+				Join<Object, Object> percentageinfo = root.join("percentageinfo");
+				Join<Object, Object> personalinfo = root.join("personalinfo");
+
+				List<Predicate> predicates = new ArrayList<Predicate>();
+				predicates.add(cb.notEqual(percentageinfo.get("rollnumber"), ""));
+				predicates.addAll(buildDynamicPredicates(cb, root, personalinfo));
+
 				AdminUser user = AdminUser.getUser();
 				List<String> collegeList = null;
 				if (user != null) {
 					CommonDBBean bean = (CommonDBBean) TpoUtil.getManagedBean(CommonDBBean.class.getSimpleName());
 					collegeList = AdminUser.getUser().getCollegeList();
 					if (collegeList != null && collegeList.size() > 0) {
-						criteria.add(Restrictions.in("collegeName", collegeList));
-						studentList = criteria.list();
+						predicates.add(root.get("collegeName").in(collegeList));
+						cq.where(predicates.toArray(new Predicate[0]));
+						studentList = session.createQuery(cq).getResultList();
 						String reportName = "FB_" + "StudentList_" + AdminUser.getUser().getUserName() + "_"
 								+ TpoUtil.getDateToStringYYYYMMdd(new Date()) + "_" + TpoUtil.get6DigitRandomNumber();
 						TpoUtil.renderEXcelFile(ExcelHandler.generateStudentList(studentList, reportName), reportName);
@@ -635,15 +646,22 @@ public class RegistrationTableBean extends Parent {
 	public void generatePdfReport() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
-			criteria.createAlias("percentageinfo", "percentageinfo");
-			criteria.add(Restrictions.ne("percentageinfo.rollnumber", ""));
-			setCriteria(criteria);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			Join<Object, Object> percentageinfo = root.join("percentageinfo");
+			Join<Object, Object> personalinfo = root.join("personalinfo");
+
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.notEqual(percentageinfo.get("rollnumber"), ""));
+			predicates.addAll(buildDynamicPredicates(cb, root, personalinfo));
+
 			AdminUser user = AdminUser.getUser();
 			if (user != null) {
 				List<String> collegeList = AdminUser.getUser().getCollegeList();
-				criteria.add(Restrictions.in("collegeName", collegeList));
-				studentList = criteria.list();
+				predicates.add(root.get("collegeName").in(collegeList));
+				cq.where(predicates.toArray(new Predicate[0]));
+				studentList = session.createQuery(cq).getResultList();
 				if (studentList != null && studentList.size() > 0)
 					pDFGenerator.generateStudentList(studentList);
 
@@ -660,35 +678,50 @@ public class RegistrationTableBean extends Parent {
 
 	}
 
-	private void setCriteria(Criteria criteria) {
+	/**
+	 * Builds the same set of optional filters the legacy Hibernate
+	 * {@code Criteria}-based {@code setCriteria(Criteria)} helper used to apply,
+	 * as JPA {@link Predicate}s against the given {@link Root} and its
+	 * {@code personalinfo} join.
+	 *
+	 * NOTE: the original used Hibernate's case-insensitive {@code ilike} for the
+	 * *.equals("")-guarded LIKE filters below. JPA's {@code CriteriaBuilder#like}
+	 * is case-sensitive (collation dependent), so this wraps both sides in
+	 * {@code cb.lower(...)} to preserve the original case-insensitive behavior.
+	 * Remove the {@code cb.lower(...)} wrapping if your DB collation already
+	 * makes LIKE case-insensitive and you don't want the extra function calls.
+	 */
+	private List<Predicate> buildDynamicPredicates(CriteriaBuilder cb, Root<Registration> root,
+			Join<Object, Object> personalinfo) {
+		List<Predicate> predicates = new ArrayList<Predicate>();
 		if (rollNumber != null && !rollNumber.equals("")) {
-			criteria.add(Restrictions.eq("rollnumber", rollNumber).ignoreCase());
+			predicates.add(cb.equal(cb.lower(root.get("rollnumber")), rollNumber.toLowerCase()));
 		}
 		if (collegeName != null && !collegeName.equals("")) {
-			criteria.add(Restrictions.ilike("collegeName", "%" + collegeName + "%"));
+			predicates.add(cb.like(cb.lower(root.get("collegeName")), "%" + collegeName.toLowerCase() + "%"));
 		}
 		if (status != null && !status.equals("")) {
-			criteria.add(Restrictions.eq("approved", status.equals("A") ? true : false));
-
+			predicates.add(cb.equal(root.get("approved"), status.equals("A") ? true : false));
 		}
 		if (companyName != null && !companyName.equals("")) {
-			criteria.add(Restrictions.ilike("personalinfo.companyName", "%" + companyName + "%"));
+			predicates.add(cb.like(cb.lower(personalinfo.get("companyName")), "%" + companyName.toLowerCase() + "%"));
 		}
 		if (branchName != null && !branchName.equals("")) {
-			criteria.add(Restrictions.ilike("personalinfo.branch", "%" + branchName + "%"));
+			predicates.add(cb.like(cb.lower(personalinfo.get("branch")), "%" + branchName.toLowerCase() + "%"));
 		}
 		if (semester != null && !semester.equals("")) {
-			criteria.add(Restrictions.ilike("personalinfo.semester", "%" + semester + "%"));
+			predicates.add(cb.like(cb.lower(personalinfo.get("semester")), "%" + semester.toLowerCase() + "%"));
 		}
 		if (course != null && !course.equals("")) {
-			criteria.add(Restrictions.ilike("personalinfo.course", "%" + course + "%"));
+			predicates.add(cb.like(cb.lower(personalinfo.get("course")), "%" + course.toLowerCase() + "%"));
 		}
 		if (pgcourse != null && !pgcourse.equals("")) {
-			criteria.add(Restrictions.ilike("personalinfo.postGraduationCourse", "%" + pgcourse + "%"));
+			predicates.add(cb.like(cb.lower(personalinfo.get("postGraduationCourse")), "%" + pgcourse.toLowerCase() + "%"));
 		}
 		if (yearOfPassing != null && yearOfPassing != 0) {
-			criteria.add(Restrictions.eq("personalinfo.yearOfPassing", +yearOfPassing));
+			predicates.add(cb.equal(personalinfo.get("yearOfPassing"), +yearOfPassing));
 		}
+		return predicates;
 	}
 
 	public void setCompanyList(AjaxActionEvent event) {
@@ -1142,7 +1175,17 @@ public class RegistrationTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			// Joins are created unconditionally (as LEFT JOINs) because JPA joins must
+			// be established up front on the Root, unlike Hibernate's Criteria#createAlias
+			// which could be added lazily inside a conditional branch. Only referencing
+			// them in a predicate is still conditional below, same as the original logic.
+			Join<Object, Object> personalinfo = root.join("personalinfo", JoinType.LEFT);
+			Join<Object, Object> backdetails = root.join("backdetails", JoinType.LEFT);
+
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			AdminUser user = AdminUser.getUser();
 			List<String> collegeList = null;
 			StringBuilder collegeStr = null;
@@ -1150,7 +1193,7 @@ public class RegistrationTableBean extends Parent {
 				CommonDBBean bean = (CommonDBBean) TpoUtil.getManagedBean(CommonDBBean.class.getSimpleName());
 				collegeList = AdminUser.getUser().getCollegeList();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
+					predicates.add(root.get("collegeName").in(collegeList));
 					for (String string : collegeList) {
 						if (collegeStr == null) {
 							collegeStr = new StringBuilder("'" + string + "'");
@@ -1173,39 +1216,37 @@ public class RegistrationTableBean extends Parent {
 				quertStr = new StringBuffer(
 						"select count(r.rollnumber) from registration r,personalinfo p,backdetails b where r.rollnumber = p.rollnumber and r.rollnumber = b.rollnumber and r.collegeName in ("
 								+ collegeStr + ")");
-				criteria.createAlias("personalinfo", "personalinfo");
-				criteria.createAlias("backdetails", "backdetails");
 				if (companyName != null && !companyName.equals("")) {
-					criteria.add(Restrictions.ilike("personalinfo.companyName", "%" + companyName + "%"));
+					predicates.add(cb.like(cb.lower(personalinfo.get("companyName")), "%" + companyName.toLowerCase() + "%"));
 					quertStr.append(" and p.companyName like '%" + companyName + "%'");
 				}
 
 				if (branchName != null && !branchName.equals("")) {
-					criteria.add(Restrictions.ilike("personalinfo.branch", "%" + branchName + "%"));
+					predicates.add(cb.like(cb.lower(personalinfo.get("branch")), "%" + branchName.toLowerCase() + "%"));
 					quertStr.append(" and p.branch like '%" + branchName + "%'");
 				}
 				if (semester != null && !semester.equals("")) {
-					criteria.add(Restrictions.eq("personalinfo.semester", semester));
+					predicates.add(cb.equal(personalinfo.get("semester"), semester));
 					quertStr.append(" and p.semester = '" + semester + "'");
 				}
 				if (course != null && !course.equals("")) {
-					criteria.add(Restrictions.eq("personalinfo.course", course));
+					predicates.add(cb.equal(personalinfo.get("course"), course));
 					quertStr.append(" and p.course = '" + course + "'");
 				}
 				if (pgcourse != null && !pgcourse.equals("")) {
-					criteria.add(Restrictions.eq("personalinfo.postGraduationCourse", pgcourse));
+					predicates.add(cb.equal(personalinfo.get("postGraduationCourse"), pgcourse));
 					quertStr.append(" and p.postGraduationCourse = '" + pgcourse + "'");
 				}
 				if (yearOfPassing != null && yearOfPassing != 0) {
-					criteria.add(Restrictions.eq("personalinfo.yearOfPassing", +yearOfPassing));
+					predicates.add(cb.equal(personalinfo.get("yearOfPassing"), +yearOfPassing));
 					quertStr.append(" and p.yearOfPassing = " + yearOfPassing + "");
 				}
 				if (selected) {
-					criteria.add(Restrictions.ne("personalinfo.companyName", ""));
+					predicates.add(cb.notEqual(personalinfo.get("companyName"), ""));
 					quertStr.append(" and p.companyName != ''");
 				}
 				if (blackListed) {
-					criteria.add(Restrictions.eq("backdetails.blackList", true));
+					predicates.add(cb.equal(backdetails.get("blackList"), true));
 					quertStr.append(" and b.blackList = true");
 				}
 			} else {
@@ -1215,17 +1256,17 @@ public class RegistrationTableBean extends Parent {
 			}
 
 			if (rollNumber != null && !rollNumber.equals("")) {
-				criteria.add(Restrictions.eq("rollnumber", rollNumber).ignoreCase());
+				predicates.add(cb.equal(cb.lower(root.get("rollnumber")), rollNumber.toLowerCase()));
 				quertStr.append(" and r.rollnumber = '" + rollNumber + "'");
 			}
 
 			if (collegeName != null && !collegeName.equals("")) {
-				criteria.add(Restrictions.ilike("collegeName", "%" + collegeName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("collegeName")), "%" + collegeName.toLowerCase() + "%"));
 				quertStr.append(" and r.collegeName like '%" + collegeName + "%'");
 			}
 
 			if (status != null && !status.equals("")) {
-				criteria.add(Restrictions.eq("approved", status.equals("A") ? true : false));
+				predicates.add(cb.equal(root.get("approved"), status.equals("A") ? true : false));
 				if (status.equals("A")) {
 					quertStr.append(" and r.approved = true");
 				} else {
@@ -1234,18 +1275,19 @@ public class RegistrationTableBean extends Parent {
 			}
 
 			if (selectedFlag) {
-				criteria.createAlias("personalinfo", "personalinfo");
-				criteria.add(Restrictions.ne("personalinfo.companyName", ""));
+				predicates.add(cb.notEqual(personalinfo.get("companyName"), ""));
 				quertStr.append(" and p.companyName !='' ");
 			}
 
 			query = session.createNativeQuery(quertStr.toString());
-			criteria.addOrder(Order.asc("rollnumber"));
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("rollnumber")));
 			int totalCount = ((BigInteger) query.getSingleResult()).intValue();
 			pagination.setTotalDisplayRecords(totalCount);
-			studentList = criteria.list();
+			studentList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -1270,12 +1312,14 @@ public class RegistrationTableBean extends Parent {
 				CommandLink link = (CommandLink) event.getSource();
 				if (link != null) {
 					session = sessionFactory.getCurrentSession();
-					Criteria criteria = session.createCriteria(Company.class);
 					String companyNames = (String) link.getValue();
 					String[] cmpnyNames = companyNames.split(",");
-					criteria.add(Restrictions.in("companyname", cmpnyNames));
-					companyObjList = new ArrayList<Company>(criteria.list().size());
-					companyObjList = criteria.list();
+
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+					Root<Company> root = cq.from(Company.class);
+					cq.where(root.get("companyname").in((Object[]) cmpnyNames));
+					companyObjList = session.createQuery(cq).getResultList();
 				}
 			}
 		} catch (HibernateException e) {

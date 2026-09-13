@@ -12,12 +12,13 @@ import javax.faces.component.UISelectItems;
 import javax.faces.component.html.HtmlSelectOneMenu;
 import javax.faces.event.ValueChangeEvent;
 import javax.faces.model.SelectItem;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Repository;
@@ -92,11 +93,15 @@ public class ProjectBean {
 			if (project != null) {
 				
 				if (CCPConstant.CREATE.equalsIgnoreCase(currentDocMode)) {
-				Criteria criteria = session.createCriteria(Module.class);
-				criteria.add(Restrictions.eq("project", project));
-				criteria.add(Restrictions.or(Restrictions.eq("moduleid", new Long(module.getModuleid())),
-						Restrictions.eq("modulename", module.getModulename())));
-				Module moduleObj = (Module) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Module> cq = cb.createQuery(Module.class);
+				Root<Module> root = cq.from(Module.class);
+				cq.where(
+						cb.equal(root.get("project"), project),
+						cb.or(
+								cb.equal(root.get("moduleid"), new Long(module.getModuleid())),
+								cb.equal(root.get("modulename"), module.getModulename())));
+				Module moduleObj = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (moduleObj == null) {
 					module.setProject(project);
 					module.setCreatedBy(AdminUser.getUser().getUserName());
@@ -151,12 +156,14 @@ public class ProjectBean {
 	public HtmlSelectOneMenu getProjectsListSelectOne() {
 		if (projectsListSelectOne != null) {
 			session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Project.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Project> cq = cb.createQuery(Project.class);
+			Root<Project> root = cq.from(Project.class);
 			List<String> users = new ArrayList<String>();
 			users.add(AdminUser.getUser().getUserName());
 			users.add(AdminUser.getUser().getParent());
-			criteria.add(Restrictions.in("createdBy", users));
-			List<Project> projectsList = criteria.list();
+			cq.where(root.get("createdBy").in(users));
+			List<Project> projectsList = session.createQuery(cq).getResultList();
 			UISelectItems selectItems = new UISelectItems();
 			List<SelectItem> items = new ArrayList<SelectItem>();
 			items.add(new SelectItem("", ""));

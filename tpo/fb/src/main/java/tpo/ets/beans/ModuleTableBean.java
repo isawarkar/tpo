@@ -12,11 +12,15 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
@@ -152,31 +156,36 @@ public class ModuleTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Module.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Module> cq = cb.createQuery(Module.class);
+			Root<Module> root = cq.from(Module.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			AdminUser user = AdminUser.getUser();
 			List<String> userList = user.getUserList();
-			criteria.add(Restrictions.in("createdBy", userList));
+			predicates.add(root.get("createdBy").in(userList));
 			if(project !=null){
-				criteria.add(Restrictions.eq("project", project));
+				predicates.add(cb.equal(root.get("project"), project));
 			}
-			criteria.createAlias("project", "project");
+			// join retained to mirror the original's unconditional createAlias("project", "project")
+			Join<Object, Object> projectJoin = root.join("project");
 			String queryStr = "select count(modulename) from module where createdBy in("+TpoUtil.getComaSeprateValue(userList)+")";
 			NativeQuery<BigInteger> query;
 			if (moduleName != null && !moduleName.equals("")) {
-				criteria.add(Restrictions.ilike("modulename", "%" + moduleName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("modulename")), "%" + moduleName.toLowerCase() + "%"));
 				queryStr = queryStr + " and modulename like '%" + moduleName + "%'";
 			}
 			if (moduleId != null && !moduleId.equals("")) {
-				criteria.add(Restrictions.ilike("moduleid", "%" + moduleId + "%"));
+				predicates.add(cb.like(cb.lower(root.get("moduleid")), "%" + moduleId.toLowerCase() + "%"));
 				queryStr = queryStr + " and moduleid like '%" + moduleId + "%'";
 			}
 			query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize()
-					* (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			moduleList = criteria.list();
+			moduleList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			project = null;
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());

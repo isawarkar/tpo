@@ -8,15 +8,20 @@
 package tpo.beans;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.apache.catalina.core.ApplicationPart;
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,15 +67,19 @@ public class UploadProgress {
 		List<Registration> list = null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
-			criteria.createAlias("percentageinfo", "percentageinfo");
-			criteria.add(Restrictions.ne("percentageinfo.rollnumber", ""));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			Join<Object, Object> percentageinfo = root.join("percentageinfo");
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.notEqual(percentageinfo.get("rollnumber"), ""));
 			CommonDBBean commonDBBean = (CommonDBBean) TpoUtil.getManagedBean(CommonDBBean.class.getSimpleName());
 			if (commonDBBean != null) {
 				List<String> collegeList = AdminUser.getUser().getCollegeList();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
-					list = criteria.list();
+					predicates.add(root.get("collegeName").in(collegeList));
+					cq.where(predicates.toArray(new Predicate[0]));
+					list = session.createQuery(cq).getResultList();
 					if (list != null && list.size() > 0) {
 						String reportName = "FB_" +  "StudentList_" + AdminUser.getUser().getUserName() + "_" + TpoUtil.getDateToStringYYYYMMdd(new Date());
 						TpoUtil.renderEXcelFile(ExcelHandler.generateStudentList(list, reportName),reportName);
@@ -94,15 +103,19 @@ public class UploadProgress {
 		List<Registration> list = null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
-			criteria.createAlias("percentageinfo", "percentageinfo");
-			criteria.add(Restrictions.ne("percentageinfo.rollnumber", ""));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			Join<Object, Object> percentageinfo = root.join("percentageinfo");
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.notEqual(percentageinfo.get("rollnumber"), ""));
 			CommonDBBean commonDBBean = (CommonDBBean) TpoUtil.getManagedBean(CommonDBBean.class.getSimpleName());
 			if (commonDBBean != null) {
 				List<String> collegeList = AdminUser.getUser().getCollegeList();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
-					list = criteria.list();
+					predicates.add(root.get("collegeName").in(collegeList));
+					cq.where(predicates.toArray(new Predicate[0]));
+					list = session.createQuery(cq).getResultList();
 					if (list != null && list.size() > 0) {
 						pDFGenerator.generateStudentList(list);
 

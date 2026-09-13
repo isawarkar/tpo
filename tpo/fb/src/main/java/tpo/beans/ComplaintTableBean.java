@@ -13,13 +13,14 @@ import java.util.Date;
 import java.util.List;
 
 import javax.mail.Message;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
@@ -192,26 +193,31 @@ public class ComplaintTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Complaint.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Complaint> cq = cb.createQuery(Complaint.class);
+			Root<Complaint> root = cq.from(Complaint.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String queryStr = "select count(complaint) from complaints where 1=1";
 
 			if (complaintNumber != null && !complaintNumber.equals("")) {
-				criteria.add(Restrictions.eq("complaintNumber", complaintNumber));
+				predicates.add(cb.equal(root.get("complaintNumber"), complaintNumber));
 				queryStr = queryStr + " and  complaintNumber like '%" + complaintNumber + "%'";
 			}
 
 			if (status != null && !status.equals("")) {
-				criteria.add(Restrictions.eq("status", status));
+				predicates.add(cb.equal(root.get("status"), status));
 				queryStr = queryStr + " and  status = " + status + "";
 			}
 
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.addOrder(Order.asc("createdOn"));
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("createdOn")));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			complaintList = criteria.list();
+			complaintList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());

@@ -17,14 +17,15 @@ import java.util.List;
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
 import javax.faces.context.FacesContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.HttpServletResponse;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -217,7 +218,10 @@ public class NoticeTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Notice.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+			Root<Notice> root = cq.from(Notice.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String queryStr = "select count(noticeName) from notice where 1=1";
 			AdminUser user = AdminUser.getUser();
 			if (user != null && user.getUserName() != null && !"".equals(user.getUserName())) {
@@ -229,22 +233,23 @@ public class NoticeTableBean extends Parent {
 				if (rNoList != null && rNoList.size() > 0) {
 					userNames.addAll(rNoList);
 				}
-				criteria.add(Restrictions.in("createdBy", userNames));
-				criteria.addOrder(Order.asc("createdBy"));
+				predicates.add(root.get("createdBy").in(userNames));
 				queryStr = queryStr + " and createdBy in(" + TpoUtil.getComaSeprateValue(userNames) + ")";
 			}
 			if (noticeName != null && !noticeName.equals("")) {
-				criteria.add(Restrictions.ilike("noticeName", "%" + noticeName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("noticeName")), "%" + noticeName.toLowerCase() + "%"));
 				queryStr = queryStr + " and  noticeName like '%" + noticeName + "%'";
 			}
 
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
-			criteria.addOrder(Order.asc("expiryDate"));
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("createdBy")), cb.asc(root.get("expiryDate")));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			noticeList = criteria.list();
+			noticeList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
@@ -258,23 +263,28 @@ public class NoticeTableBean extends Parent {
 	public void inItMain() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Notice.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+			Root<Notice> root = cq.from(Notice.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String queryStr = "select count(noticeName) from notice where 1=1";
 
 			if (noticeName != null && !noticeName.equals("")) {
-				criteria.add(Restrictions.ilike("noticeName", "%" + noticeName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("noticeName")), "%" + noticeName.toLowerCase() + "%"));
 				queryStr = queryStr + " and  noticeName like '%" + noticeName + "%'";
 			}
 
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.add(Restrictions.eq("active", true));
-			criteria.add(Restrictions.isNull("studentSpecific"));
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
-			criteria.addOrder(Order.asc("expiryDate"));
+			predicates.add(cb.equal(root.get("active"), true));
+			predicates.add(cb.isNull(root.get("studentSpecific")));
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("expiryDate")));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			noticeList = criteria.list();
+			noticeList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());

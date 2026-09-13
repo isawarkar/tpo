@@ -10,13 +10,15 @@ package tpo.beans;
 import java.nio.charset.StandardCharsets;
 import java.sql.Blob;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.apache.catalina.core.ApplicationPart;
-import org.hibernate.Criteria;
 import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,13 +108,17 @@ public class QuestionAddBean {
 
 			}
 
-			Criteria criteria = session.createCriteria(Exam.class);
-			criteria.add(Restrictions.eq("testname", id.getQtype()));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Exam> cq = cb.createQuery(Exam.class);
+			Root<Exam> examRoot = cq.from(Exam.class);
+			java.util.List<javax.persistence.criteria.Predicate> examPredicates = new java.util.ArrayList<javax.persistence.criteria.Predicate>();
+			examPredicates.add(cb.equal(examRoot.get("testname"), id.getQtype()));
 			AdminUser user = AdminUser.getUser();
 			if (user != null) {
-				criteria.add(Restrictions.eq("createdBy", user.getUserName()));
+				examPredicates.add(cb.equal(examRoot.get("createdBy"), user.getUserName()));
 			}
-			Exam exam = (Exam) criteria.uniqueResult();
+			cq.where(examPredicates.toArray(new javax.persistence.criteria.Predicate[0]));
+			Exam exam = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (exam != null && CCPConstant.NUMBER.equalsIgnoreCase(exam.getResultType())
 					&& questions.getAssignedNo() == null) {
 				UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("Please_enter_Assigned_No"));
@@ -122,9 +128,10 @@ public class QuestionAddBean {
 			}
 			if (CCPConstant.CREATE.equals(currentDocMode)) {
 				setQuestionNo(id.getQtype());
-				criteria = session.createCriteria(Questions.class);
-				criteria.add(Restrictions.eq("id", id));
-				if (criteria.uniqueResult() != null) {
+				CriteriaQuery<Questions> cqQ = cb.createQuery(Questions.class);
+				Root<Questions> qRoot = cqQ.from(Questions.class);
+				cqQ.where(cb.equal(qRoot.get("id"), id));
+				if (session.createQuery(cqQ).getResultStream().findFirst().orElse(null) != null) {
 					UIBackingBean.setSuccessMessage(FbMessageUtil.getLabel("Question_already_exists_for", id.getQno()));
 				} else {
 					questions.setId(id);

@@ -3,11 +3,14 @@ package tpo.beans;
 import java.util.Calendar;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,9 +79,13 @@ public class TestUsersRegistrationBean extends Parent {
 			AdminUser user = AdminUser.getUser();
 			if (user != null) {
 				session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(College.class);
-				criteria.add(Restrictions.eq("logindetails.userName", user.getUserName()));
-				List<College> collegeList = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<College> cq = cb.createQuery(College.class);
+				Root<College> root = cq.from(College.class);
+				// NOTE: assumes "logindetails" is the mapped association field name on College.
+				Join<Object, Object> logindetails = root.join("logindetails");
+				cq.where(cb.equal(logindetails.get("userName"), user.getUserName()));
+				List<College> collegeList = session.createQuery(cq).getResultList();
 				if (collegeList != null && collegeList.size() > 0) {
 					collegeName = collegeList.get(0).getCollegeName();
 				}

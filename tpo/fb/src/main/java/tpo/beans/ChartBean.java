@@ -7,12 +7,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.chart.ChartModel;
 import org.openfaces.component.chart.PieChartView;
@@ -111,15 +111,16 @@ public class ChartBean {
 	@SuppressWarnings("unchecked")
 	public ChartModel getCompanyChart() {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Company.class)
-				.setProjection(Projections.projectionList().add(Projections.property("companyname"), "companyname")
-						.add(Projections.property("packageOffering"), "packageOffering"));
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
+		Root<Company> root = cq.from(Company.class);
+		cq.multiselect(root.get("companyname"), root.get("packageOffering"));
 		String userName = AdminUser.getUser().getUserName();
-		criteria.add(Restrictions.eq("createdBy", userName));
-		criteria.add(Restrictions.ne("packageOffering", ""));
-		criteria.addOrder(Order.asc("packageOffering"));
-		criteria.setMaxResults(10);
-		List<Object> companyList = criteria.list();
+		cq.where(
+				cb.equal(root.get("createdBy"), userName),
+				cb.notEqual(root.get("packageOffering"), ""));
+		cq.orderBy(cb.asc(root.get("packageOffering")));
+		List<Object[]> companyList = session.createQuery(cq).setMaxResults(10).getResultList();
 		if (companyList != null && !companyList.isEmpty()) {
 			Map<String, Integer> data = new HashMap<String, Integer>();
 			for (int i = 0; i < companyList.size(); i++) {
@@ -184,11 +185,14 @@ public class ChartBean {
 	@SuppressWarnings("unchecked")
 	public ChartModel getOpenningStatus() {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
 		String userName = AdminUser.getUser().getUserName();
-		criteria.add(Restrictions.eq("userName", userName));
-		criteria.add(Restrictions.eq("isActive", true));
-		List<HallTicket> opennings = criteria.list();
+		cq.where(
+				cb.equal(root.get("userName"), userName),
+				cb.equal(root.get("isActive"), true));
+		List<HallTicket> opennings = session.createQuery(cq).getResultList();
 		if (opennings != null && !opennings.isEmpty()) {
 			Map<String, Integer> data = new HashMap<String, Integer>();
 			if (opennings != null && !opennings.isEmpty()) {
@@ -212,11 +216,14 @@ public class ChartBean {
 	@SuppressWarnings("unchecked")
 	public ChartModel getSelectedIn() {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Company.class).setProjection(Projections.property("companyname"));
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<String> cq = cb.createQuery(String.class);
+		Root<Company> root = cq.from(Company.class);
+		cq.select(root.get("companyname"));
 		String userName = AdminUser.getUser().getUserName();
 		List<String> userNames = AdminUser.getUser().getUserList();
-		criteria.add(Restrictions.in("createdBy", userNames));
-		List<String> companyList = criteria.list();
+		cq.where(root.get("createdBy").in(userNames));
+		List<String> companyList = session.createQuery(cq).getResultList();
 		if (companyList != null && !companyList.isEmpty()) {
 			Map<String, Integer> data = new HashMap<String, Integer>();
 			for (String companyName : companyList) {
@@ -253,11 +260,14 @@ public class ChartBean {
 		if (hallticketId != null) {
 			PlainModel model = new PlainModel();
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(HallTicket.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+			Root<HallTicket> root = cq.from(HallTicket.class);
 			String userName = AdminUser.getUser().getUserName();
-			criteria.add(Restrictions.eq("userName", userName));
-			criteria.add(Restrictions.eq("hallTicketId", hallticketId));
-			HallTicket openning = (HallTicket) criteria.uniqueResult();
+			cq.where(
+					cb.equal(root.get("userName"), userName),
+					cb.equal(root.get("hallTicketId"), hallticketId));
+			HallTicket openning = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (openning != null) {
 				Map data = new HashMap();
 				Set<HallTicketConnect> hallTicketConnects = null;

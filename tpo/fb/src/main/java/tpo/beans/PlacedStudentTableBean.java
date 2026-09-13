@@ -8,17 +8,20 @@
 package tpo.beans;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -167,35 +170,36 @@ public class PlacedStudentTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Personalinfo.class);
-			criteria.createAlias("registration", "registration");
-			criteria.add(Restrictions.ne("companyName", ""));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Personalinfo> cq = cb.createQuery(Personalinfo.class);
+			Root<Personalinfo> root = cq.from(Personalinfo.class);
+			Join<Object, Object> registration = root.join("registration");
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.notEqual(root.get("companyName"), ""));
 			StringBuffer quertStr = new StringBuffer(
 					"select count(r.rollnumber) from personalinfo p,registration r where r.rollnumber = p.rollnumber and  p.companyName != ''");
 			if (rollNumber != null && !rollNumber.equals("")) {
-				criteria.add(Restrictions.eq("rollnumber", rollNumber)
-						.ignoreCase());
+				predicates.add(cb.equal(cb.lower(root.get("rollnumber")), rollNumber.toLowerCase()));
 				quertStr.append(" and r.rollnumber = '" + rollNumber + "'");
 			}
 			if (collegeName != null && !collegeName.equals("")) {
-				criteria.add(Restrictions.eq("registration.collegeName",
-						collegeName));
+				predicates.add(cb.equal(registration.get("collegeName"), collegeName));
 				quertStr.append(" and r.collegeName = '" + collegeName + "'");
 			}
 			if (companyName != null && !companyName.equals("")) {
-				criteria.add(Restrictions.ilike("companyName", "%"
-						+ companyName + "%"));
+				predicates.add(cb.like(cb.lower(root.get("companyName")), "%" + companyName.toLowerCase() + "%"));
 				quertStr.append(" and p.companyName like '%" + companyName
 						+ "%'");
 			}
 			NativeQuery<BigInteger> query = session.createSQLQuery(quertStr.toString());
-			criteria.addOrder(Order.desc("lastUpdated"));
-			criteria.setFirstResult(pagination.getPageSize()
-					* (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.desc(root.get("lastUpdated")));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			palcedList = criteria.list();
+			palcedList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -235,10 +239,13 @@ public class PlacedStudentTableBean {
 		List<Registration> sstudent= null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Registration.class).createAlias("personalinfo", "p");
-				criteria.add(Restrictions.ne("p.companyName",""));
-				criteria.addOrder(Order.desc("lastUpdated"));
-				sstudent =  criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+				Root<Registration> root = cq.from(Registration.class);
+				Join<Object, Object> p = root.join("personalinfo");
+				cq.where(cb.notEqual(p.get("companyName"), ""));
+				cq.orderBy(cb.desc(root.get("lastUpdated")));
+				sstudent = session.createQuery(cq).getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

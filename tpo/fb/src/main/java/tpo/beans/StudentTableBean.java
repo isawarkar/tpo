@@ -19,13 +19,14 @@ import java.util.Map;
 import javax.faces.component.UIComponent;
 import javax.faces.component.html.HtmlInputHidden;
 import javax.faces.component.html.HtmlPanelGroup;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.chart.ChartModel;
 import org.openfaces.component.chart.PlainModel;
@@ -141,17 +142,23 @@ public class StudentTableBean extends Parent {
 										for (String s : correctNosArray) {
 											correctNoList.add(Integer.valueOf(s.trim()));
 										}
-										Criteria criteria = session.createCriteria(Questions.class);
-										criteria.add(Restrictions.eq("id.qtype", testName));
-										criteria.add(Restrictions.in("id.qno", correctNoList));
-										questionListCorrect = criteria.list();
+										CriteriaBuilder cb = session.getCriteriaBuilder();
+										CriteriaQuery<Questions> cq = cb.createQuery(Questions.class);
+										Root<Questions> root = cq.from(Questions.class);
+										cq.where(
+												cb.equal(root.get("id").get("qtype"), testName),
+												root.get("id").get("qno").in(correctNoList));
+										questionListCorrect = session.createQuery(cq).getResultList();
 									}
 								}
 
 								// All Question
 								if (allNoA.length > 1 && allNoA[1] != null) {
-									Criteria criteria = session.createCriteria(Questions.class);
-									criteria.add(Restrictions.eq("id.qtype", testName));
+									CriteriaBuilder cb = session.getCriteriaBuilder();
+									CriteriaQuery<Questions> cq = cb.createQuery(Questions.class);
+									Root<Questions> root = cq.from(Questions.class);
+									List<Predicate> predicates = new ArrayList<Predicate>();
+									predicates.add(cb.equal(root.get("id").get("qtype"), testName));
 									String nos = allNoA[1];
 									String[] nosArray = nos.split(",");
 
@@ -159,8 +166,9 @@ public class StudentTableBean extends Parent {
 									for (String s : nosArray) {
 										allNoList.add(Integer.valueOf(s.trim()));
 									}
-									criteria.add(Restrictions.in("id.qno", allNoList));
-									questionList = criteria.list();
+									predicates.add(root.get("id").get("qno").in(allNoList));
+									cq.where(predicates.toArray(new Predicate[0]));
+									questionList = session.createQuery(cq).getResultList();
 								}
 							}
 						}
@@ -376,21 +384,23 @@ public class StudentTableBean extends Parent {
 		}
 		Session session = sessionFactory.getCurrentSession();
 		try {
-			Criteria criteria = session.createCriteria(Result.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Result> cq = cb.createQuery(Result.class);
+			Root<Result> root = cq.from(Result.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String userName = AdminUser.getUser().getUserName();
 			if (userName != null) {
 				List<String> userList = AdminUser.getUser().getUserList();
-				criteria.add(Restrictions.in("createdBy", userList));
+				predicates.add(root.get("createdBy").in(userList));
 
-				criteria.addOrder(Order.asc("id.loginname"));
 				String queryStr = "select count(loginname) from result where createdBy in ("
 						+ TpoUtil.getComaSeprateValue(userList) + ")";
 				if (loginName != null && !"".equals(loginName)) {
-					criteria.add(Restrictions.eq("id.loginname", loginName));
+					predicates.add(cb.equal(root.get("id").get("loginname"), loginName));
 					queryStr = queryStr + " and loginname = '" + loginName + "'";
 				}
 				if (testName != null && !"".equals(testName)) {
-					criteria.add(Restrictions.eq("testName", testName));
+					predicates.add(cb.equal(root.get("testName"), testName));
 					queryStr = queryStr + " and testName = '" + testName + "'";
 				}
 				if (pieSelectedCategory != null) {
@@ -404,16 +414,19 @@ public class StudentTableBean extends Parent {
 					selectedCategory = null;
 				}
 				if (result != null && !result.isEmpty()) {
-					criteria.add(Restrictions.eq("result", result));
+					predicates.add(cb.equal(root.get("result"), result));
 					queryStr = queryStr + " and result = '" + result + "'";
 				}
 
 				NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-				criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-				criteria.setMaxResults(pagination.getPageSize());
+				cq.where(predicates.toArray(new Predicate[0]));
+				cq.orderBy(cb.asc(root.get("id").get("loginname")));
 				BigInteger totalCount = (BigInteger) query.uniqueResult();
 				int count = totalCount.intValue();
-				resultList = criteria.list();
+				resultList = session.createQuery(cq)
+						.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+						.setMaxResults(pagination.getPageSize())
+						.getResultList();
 				if (resultList != null && !resultList.isEmpty()) {
 					Iterator<Result> iterator = resultList.iterator();
 					while (iterator.hasNext()) {
@@ -465,34 +478,7 @@ public class StudentTableBean extends Parent {
 		this.temp = temp;
 	}
 
-	public void inIt() {
-		/*
-		 * Session session = sessionFactory.getCurrentSession(); try { Criteria criteria
-		 * = session.createCriteria(Result.class);
-		 * criteria.addOrder(Order.asc("totalnumbers")); Student student =
-		 * Student.getStudent(); if (student != null && student.getRollNumber() != null)
-		 * { criteria.add(Restrictions.eq("id.loginname", student.getRollNumber()));
-		 * criteria.add(Restrictions.eq("createdBy", student.getCreateBy())); String
-		 * queryStr = "select count(loginname) from result where loginname = '" +
-		 * student.getRollNumber() + "' and createdBy = '" + student.getCreateBy() +
-		 * "'"; NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-		 * criteria.setFirstResult(pagination.getPageSize() *
-		 * (pagination.getCurrentPage() - 1));
-		 * criteria.setMaxResults(pagination.getPageSize()); BigInteger totalCount =
-		 * (BigInteger) query.uniqueResult(); resultList = criteria.list(); Set<String>
-		 * examNames = new HashSet<String>(); for (Result result : resultList) {
-		 * examNames.add(result.getTestName()); } criteria =
-		 * session.createCriteria(Exam.class); criteria.add(Restrictions.in("testname",
-		 * examNames)); List<Exam> examList = criteria.list(); File file; for (Result
-		 * result : resultList) { for (Exam exam : examList) { if
-		 * (exam.getTestname().equals(result.getTestName())) {
-		 * result.setShowResult(exam.getShowResult()); } }
-		 * CommonDBBean.updateCertStatus(result); }
-		 * pagination.setTotalDisplayRecords(totalCount.intValue()); } } catch
-		 * (HibernateException e) { logger.error(e.getMessage()); e.printStackTrace(); }
-		 * catch (Exception e) { logger.error(e.getMessage()); e.printStackTrace(); }
-		 */}
-
+	
 	public String showInfo() {
 		try {
 			if (list != null && list.size() == 0) {
@@ -646,12 +632,14 @@ public class StudentTableBean extends Parent {
 			List<String> userNames = user.getUserList();
 			if (user != null) {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = (Criteria) session.createCriteria(SessionData.class);
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<SessionData> cq = cb.createQuery(SessionData.class);
+				Root<SessionData> root = cq.from(SessionData.class);
 				if (user != null && CCPConstant.SUPERUSER.equals(user.getRole())) {
-					studentPojos = criteria.list();
+					studentPojos = session.createQuery(cq).getResultList();
 				} else {
-					criteria.add(Restrictions.in("createdBy", userNames));
-					studentPojos = criteria.list();
+					cq.where(root.get("createdBy").in(userNames));
+					studentPojos = session.createQuery(cq).getResultList();
 				}
 			}
 		} catch (Exception e) {

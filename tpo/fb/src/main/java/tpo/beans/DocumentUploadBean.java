@@ -13,15 +13,16 @@ import java.util.List;
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
 import javax.faces.context.FacesContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 import javax.servlet.http.HttpServletResponse;
 
 import org.apache.catalina.core.ApplicationPart;
-import org.hibernate.Criteria;
 import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
@@ -162,10 +163,13 @@ public class DocumentUploadBean implements Serializable {
 				.getManagedBean(StudentRegistrationBean.class.getSimpleName());
 		Session session = sessionFactory.getCurrentSession();
 		if (bean != null && session != null) {
-			Criteria criteria = session.createCriteria(DocumentList.class);
-			criteria.add(Restrictions.eq("documentID.rollnumber", bean.getRegistration().getRollnumber()));
-			criteria.add(Restrictions.eq("documentID.documentName", docName));
-			DocumentList documentList = (DocumentList) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+			Root<DocumentList> root = cq.from(DocumentList.class);
+			cq.where(
+					cb.equal(root.get("documentID").get("rollnumber"), bean.getRegistration().getRollnumber()),
+					cb.equal(root.get("documentID").get("documentName"), docName));
+			DocumentList documentList = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (documentList != null) {
 				flag = true;
 			}
@@ -207,10 +211,13 @@ public class DocumentUploadBean implements Serializable {
 						.getManagedBean(StudentRegistrationBean.class.getSimpleName());
 				Session session = sessionFactory.getCurrentSession();
 				if (bean != null && session != null) {
-					Criteria criteria = session.createCriteria(DocumentList.class);
-					criteria.add(Restrictions.eq("documentID.rollnumber", bean.getRegistration().getRollnumber()));
-					criteria.add(Restrictions.eq("documentID.documentName", fileName));
-					DocumentList documentList = (DocumentList) criteria.uniqueResult();
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+					Root<DocumentList> root = cq.from(DocumentList.class);
+					cq.where(
+							cb.equal(root.get("documentID").get("rollnumber"), bean.getRegistration().getRollnumber()),
+							cb.equal(root.get("documentID").get("documentName"), fileName));
+					DocumentList documentList = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 					if (documentList != null) {
 						stream = documentList.getDocument().getBinaryStream();
 						byte[] buf = new byte[1000000];

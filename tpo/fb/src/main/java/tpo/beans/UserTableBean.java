@@ -16,13 +16,15 @@ import java.util.Random;
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
 import javax.mail.Message;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -92,9 +94,11 @@ public class UserTableBean extends Parent {
 					if (logindetail.getActive()) {
 						logindetail.setActive(false);
 						if (!CCPConstant.SUPERUSER.equals(logindetail.getRole())) {
-							Criteria criteria = session.createCriteria(Logindetails.class);
-							criteria.add(Restrictions.eq("createdBy", logindetail.getUserName()));
-							List<Logindetails> list = criteria.list();
+							CriteriaBuilder cb = session.getCriteriaBuilder();
+							CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+							Root<Logindetails> root = cq.from(Logindetails.class);
+							cq.where(cb.equal(root.get("createdBy"), logindetail.getUserName()));
+							List<Logindetails> list = session.createQuery(cq).getResultList();
 							for (Logindetails logindetailsObj : list) {
 								logindetailsObj.setActive(false);
 								session.update(logindetailsObj);
@@ -103,9 +107,11 @@ public class UserTableBean extends Parent {
 					} else {
 						logindetail.setActive(true);
 						if (!CCPConstant.SUPERUSER.equals(logindetail.getRole())) {
-							Criteria criteria = session.createCriteria(Logindetails.class);
-							criteria.add(Restrictions.eq("createdBy", logindetail.getUserName()));
-							List<Logindetails> list = criteria.list();
+							CriteriaBuilder cb = session.getCriteriaBuilder();
+							CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+							Root<Logindetails> root = cq.from(Logindetails.class);
+							cq.where(cb.equal(root.get("createdBy"), logindetail.getUserName()));
+							List<Logindetails> list = session.createQuery(cq).getResultList();
 							for (Logindetails logindetailsObj : list) {
 								logindetailsObj.setActive(true);
 								logindetailsObj.setLoginAttempt(0);
@@ -144,23 +150,31 @@ public class UserTableBean extends Parent {
 			Session session = sessionFactory.getCurrentSession();
 			if (selectedUserList != null && selectedUserList.size() > 0) {
 				for (Logindetails logindetail : selectedUserList) {
-					Criteria criteria = session.createCriteria(College.class);
-					criteria.add(Restrictions.eq("logindetails.userName", logindetail.getUserName()));
-					List<College> colleges = criteria.list();
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<College> cqCollege = cb.createQuery(College.class);
+					Root<College> collegeRoot = cqCollege.from(College.class);
+					// NOTE: assumes "logindetails" is the mapped association field name on College.
+					Join<Object, Object> collegeLogindetails = collegeRoot.join("logindetails");
+					cqCollege.where(cb.equal(collegeLogindetails.get("userName"), logindetail.getUserName()));
+					List<College> colleges = session.createQuery(cqCollege).getResultList();
 					if (colleges != null && colleges.size() > 0) {
 						UIBackingBean.setErrorMessage(FbMessageUtil
 								.getLabel("Please_delete_all_the_colleges_for_this_user_before_deleting_user"));
 					} else {
-						criteria = session.createCriteria(Logindetails.class);
-						criteria.add(Restrictions.eq("createdBy", logindetail.getUserName()));
-						List<Logindetails> list = criteria.list();
+						CriteriaQuery<Logindetails> cqLogin = cb.createQuery(Logindetails.class);
+						Root<Logindetails> loginRoot = cqLogin.from(Logindetails.class);
+						cqLogin.where(cb.equal(loginRoot.get("createdBy"), logindetail.getUserName()));
+						List<Logindetails> list = session.createQuery(cqLogin).getResultList();
 						if (list != null && list.size() > 0) {
 							UIBackingBean.setErrorMessage(FbMessageUtil
 									.getLabel("Please_delete_all_the_User_for_this_user_before_deleting_user"));
 						} else {
-							criteria = session.createCriteria(EmployeeEfforts.class);
-							criteria.add(Restrictions.eq("logindetails.userName", logindetail.getUserName()));
-							List<EmployeeEfforts> employeeEffortsList = criteria.list();
+							CriteriaQuery<EmployeeEfforts> cqEffort = cb.createQuery(EmployeeEfforts.class);
+							Root<EmployeeEfforts> effortRoot = cqEffort.from(EmployeeEfforts.class);
+							// NOTE: assumes "logindetails" is the mapped association field name on EmployeeEfforts.
+							Join<Object, Object> effortLogindetails = effortRoot.join("logindetails");
+							cqEffort.where(cb.equal(effortLogindetails.get("userName"), logindetail.getUserName()));
+							List<EmployeeEfforts> employeeEffortsList = session.createQuery(cqEffort).getResultList();
 							if (employeeEffortsList != null && employeeEffortsList.size() > 0) {
 								UIBackingBean.setErrorMessage(FbMessageUtil
 										.getLabel("Please_delete_all_the_Effors_for_this_user_before_deleting_user"));
@@ -277,10 +291,13 @@ public class UserTableBean extends Parent {
 			try {
 				String encryptedPassword = Encryption.getEncryptedString(password);
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Logindetails.class);
-				criteria.add(Restrictions.eq("userName", AdminUser.getUser().getUserName()));
-				criteria.add(Restrictions.eq("password", encryptedPassword));
-				Logindetails userinfo = (Logindetails) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+				Root<Logindetails> root = cq.from(Logindetails.class);
+				cq.where(
+						cb.equal(root.get("userName"), AdminUser.getUser().getUserName()),
+						cb.equal(root.get("password"), encryptedPassword));
+				Logindetails userinfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (userinfo != null) {
 					password = null;
 					if (selectedUserToForceDelete != null) {
@@ -442,20 +459,25 @@ public class UserTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("createdBy", AdminUser.getUser().getUserName()));
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
+			predicates.add(cb.equal(root.get("createdBy"), AdminUser.getUser().getUserName()));
 			if (userName != null && !userName.equals("")) {
-				criteria.add(Restrictions.eq("userName", userName));
+				predicates.add(cb.equal(root.get("userName"), userName));
 			}
-			criteria.addOrder(Order.asc("userName"));
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
+			cq.orderBy(cb.asc(root.get("userName")));
 			NativeQuery<BigInteger> query = session
 					.createSQLQuery("select count(userName) from logindetails where createdBy = '"
 							+ AdminUser.getUser().getUserName() + "'");
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			userList = criteria.list();
+			userList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

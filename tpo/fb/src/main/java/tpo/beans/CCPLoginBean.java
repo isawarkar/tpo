@@ -9,12 +9,14 @@ import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -69,16 +71,20 @@ public class CCPLoginBean extends Parent {
 			}
 			String encryptedPassword = Encryption.getEncryptedString(password);
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("userName", userName));
-			criteria.add(Restrictions.eq("password", encryptedPassword));
-			Logindetails userinfo = (Logindetails) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			cq.where(
+					cb.equal(root.get("userName"), userName),
+					cb.equal(root.get("password"), encryptedPassword));
+			Logindetails userinfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (userinfo != null) {
 				setUserProfile(session, userinfo);
 			} else {
-				criteria = session.createCriteria(Logindetails.class);
-				criteria.add(Restrictions.eq("userName", userName));
-				userinfo = (Logindetails) criteria.uniqueResult();
+				CriteriaQuery<Logindetails> cq2 = cb.createQuery(Logindetails.class);
+				Root<Logindetails> root2 = cq2.from(Logindetails.class);
+				cq2.where(cb.equal(root2.get("userName"), userName));
+				userinfo = session.createQuery(cq2).getResultStream().findFirst().orElse(null);
 				if (userinfo != null) {
 					if (userinfo.getActive()) {
 						if (userinfo.getLoginAttempt() >= 4) {
@@ -212,11 +218,14 @@ public class CCPLoginBean extends Parent {
 			EmailUtil emailUtill = getEmailInstance();
 			if (emailUtill != null) {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Logindetails.class);
-				criteria.createAlias("userdetails", "userdetails");
-				criteria.add(Restrictions.eq("userName", userName));
-				criteria.add(Restrictions.eq("userdetails.email", email));
-				Logindetails userInfo = (Logindetails) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+				Root<Logindetails> root = cq.from(Logindetails.class);
+				Join<Object, Object> userdetail = root.join("userdetails");
+				cq.where(
+						cb.equal(root.get("userName"), userName),
+						cb.equal(userdetail.get("email"), email));
+				Logindetails userInfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (userInfo == null) {
 					UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("Incorrect_User_Name_or_Email"));
 				} else {

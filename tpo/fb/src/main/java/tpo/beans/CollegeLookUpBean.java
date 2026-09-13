@@ -8,13 +8,18 @@
 package tpo.beans;
 
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -108,19 +113,24 @@ public class CollegeLookUpBean {
 				|| (address != null && !address.equals("")) || (city != null && !city.equals("")))) {
 			try {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(College.class);
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<College> cq = cb.createQuery(College.class);
+				Root<College> root = cq.from(College.class);
+				// NOTE: assumes "logindetails" is the mapped association field name on College.
+				Join<Object, Object> logindetails = root.join("logindetails");
+				List<Predicate> predicates = new ArrayList<Predicate>();
 				String queryStr = "select count(collegeName) from college where 1=1";
 				AdminUser user = AdminUser.getUser();
 				if (user != null && user.getUserName() != null && !"".equals(user.getUserName())) {
 					List<String> userList = AdminUser.getUser().getUserList();
-					criteria.add(Restrictions.in("logindetails.userName", userList));
+					predicates.add(logindetails.get("userName").in(userList));
 					queryStr = queryStr + " and  userName in ("	+ TpoUtil.getComaSeprateValue(userList) + ")";
 				}
 				if (collegeCode != null && !collegeCode.equals("")) {
 					if ("*".equals(collegeCode) || "all".equalsIgnoreCase(collegeCode)) {
 						//do Nothing
 					}else{
-						criteria.add(Restrictions.ilike("collegeName", "%" + collegeCode + "%"));
+						predicates.add(cb.like(cb.lower(root.get("collegeName")), "%" + collegeCode.toLowerCase() + "%"));
 						queryStr = queryStr + " and  collegeName like '%" + collegeCode + "%'";
 					}
 				}
@@ -128,7 +138,7 @@ public class CollegeLookUpBean {
 					if ("*".equals(collegeName) || "all".equalsIgnoreCase(collegeName)) {
 						//do Nothing
 					}else{
-						criteria.add(Restrictions.ilike("collegeFullName", "%" + collegeName + "%"));
+						predicates.add(cb.like(cb.lower(root.get("collegeFullName")), "%" + collegeName.toLowerCase() + "%"));
 						queryStr = queryStr + " and  collegeFullName like '%" + collegeName + "%'";
 					}
 					
@@ -137,7 +147,7 @@ public class CollegeLookUpBean {
 					if ("*".equals(address) || "all".equalsIgnoreCase(address)) {
 						//do Nothing
 					}else{
-						criteria.add(Restrictions.ilike("address", "%" + address + "%"));
+						predicates.add(cb.like(cb.lower(root.get("address")), "%" + address.toLowerCase() + "%"));
 						queryStr = queryStr + " and  address like '%" + address + "%'";
 					}
 					
@@ -146,17 +156,19 @@ public class CollegeLookUpBean {
 					if ("*".equals(city) || "all".equalsIgnoreCase(city)) {
 						//do Nothing
 					}else{
-						criteria.add(Restrictions.ilike("place", "%" + city + "%"));
+						predicates.add(cb.like(cb.lower(root.get("place")), "%" + city.toLowerCase() + "%"));
 						queryStr = queryStr + " and  place like '%" + city + "%'";
 					}
 					
 				}
 				NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-				criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-				criteria.setMaxResults(pagination.getPageSize());
+				cq.where(predicates.toArray(new Predicate[0]));
 				BigInteger totalCount = (BigInteger) query.uniqueResult();
 				pagination.setTotalDisplayRecords(totalCount.intValue());
-				collegeList = criteria.list();
+				collegeList = session.createQuery(cq)
+						.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+						.setMaxResults(pagination.getPageSize())
+						.getResultList();
 			} catch (HibernateException e) {
 				logger.error(e.getMessage());
 				e.printStackTrace();

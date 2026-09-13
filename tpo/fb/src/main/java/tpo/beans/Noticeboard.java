@@ -10,12 +10,14 @@ package tpo.beans;
 import java.io.IOException;
 import java.util.List;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.apache.catalina.core.ApplicationPart;
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,10 +79,13 @@ public class Noticeboard extends Parent {
 			if (adminUser != null && adminUser.getUserName() != null) {
 				String noticeName = notice.getNoticeName();
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Notice.class);
-				criteria.add(Restrictions.eq("noticeName", noticeName));
-				criteria.add(Restrictions.eq("createdBy", adminUser.getUserName()));
-				notice = (Notice) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+				Root<Notice> root = cq.from(Notice.class);
+				cq.where(
+						cb.equal(root.get("noticeName"), noticeName),
+						cb.equal(root.get("createdBy"), adminUser.getUserName()));
+				notice = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (notice != null) {
 					currentDocMode = CCPConstant.UPDATE;
 				} else {
@@ -131,10 +136,13 @@ public class Noticeboard extends Parent {
 					AdminUser adminUser = AdminUser.getUser();
 					if (adminUser != null && adminUser.getUserName() != null) {
 						session = sessionFactory.getCurrentSession();
-						Criteria criteria = session.createCriteria(Notice.class);
-						criteria.add(Restrictions.eq("noticeName", notice.getNoticeName()));
-						criteria.add(Restrictions.eq("createdBy", adminUser.getUserName()));
-						Notice noticeTemp = (Notice) criteria.uniqueResult();
+						CriteriaBuilder cb = session.getCriteriaBuilder();
+						CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+						Root<Notice> root = cq.from(Notice.class);
+						cq.where(
+								cb.equal(root.get("noticeName"), notice.getNoticeName()),
+								cb.equal(root.get("createdBy"), adminUser.getUserName()));
+						Notice noticeTemp = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 						if (noticeTemp != null) {
 							notice = noticeTemp;
 							currentDocMode = CCPConstant.UPDATE;

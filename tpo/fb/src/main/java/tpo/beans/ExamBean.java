@@ -7,12 +7,13 @@
  */
 package tpo.beans;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,9 +93,12 @@ public class ExamBean {
 				return;
 			}
 			if (CCPConstant.CREATE.equals(currentDocMode)) {
-				Criteria criteria = session.createCriteria(Exam.class).setProjection(Projections.property("testname"));
-				criteria.add(Restrictions.eq("testname", exam.getTestname()));
-				String testName = (String)criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<String> cq = cb.createQuery(String.class);
+				Root<Exam> root = cq.from(Exam.class);
+				cq.select(root.get("testname"));
+				cq.where(cb.equal(root.get("testname"), exam.getTestname()));
+				String testName = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (testName != null) {
 					UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("Exam_is_already_exists"));
 					return;

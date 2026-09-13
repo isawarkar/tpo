@@ -13,13 +13,14 @@ import javax.faces.component.UISelectItems;
 import javax.faces.component.html.HtmlSelectOneMenu;
 import javax.faces.event.ValueChangeEvent;
 import javax.faces.model.SelectItem;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Repository;
@@ -61,13 +62,15 @@ public class AddEffort {
 		boolean isRecordExist = false;
 		try {
 			session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
 			String userName = AdminUser.getUser().getUserName();
 			if (AdminUser.getUser().getChildUserName() != null && !AdminUser.getUser().getChildUserName().isEmpty()) {
 				userName = AdminUser.getUser().getChildUserName();
 			}
-			criteria.add(Restrictions.eq("userName", userName));
-			Logindetails logindetails = (Logindetails) criteria.uniqueResult();
+			cq.where(cb.equal(root.get("userName"), userName));
+			Logindetails logindetails = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (CCPConstant.CREATE.equalsIgnoreCase(currentDocMode)) {
 				employeeEffort.setEffortid(null);
 				isRecordExist = isEffortExist(employeeEffort.getSdate());
@@ -90,12 +93,17 @@ public class AddEffort {
 	}
 
 	private boolean isEffortExist(Date date) {
-		Criteria criteria = session.createCriteria(EmployeeEfforts.class)
-				.setProjection(Projections.projectionList().add(Projections.property("effortid"), "effortid"));
-		;
-		criteria.add(Restrictions.eq("logindetails.userName", AdminUser.getUser().getUserName()));
-		criteria.add(Restrictions.eq("sdate", date));
-		if (criteria.uniqueResult() != null) {
+		// NOTE: assumes effortid's Java type is Long; change CriteriaQuery<Long> below
+		// to match the actual type of EmployeeEfforts.getEffortid() if different.
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+		Root<EmployeeEfforts> root = cq.from(EmployeeEfforts.class);
+		Join<Object, Object> logindetails = root.join("logindetails");
+		cq.select(root.get("effortid"));
+		cq.where(
+				cb.equal(logindetails.get("userName"), AdminUser.getUser().getUserName()),
+				cb.equal(root.get("sdate"), date));
+		if (session.createQuery(cq).getResultStream().findFirst().orElse(null) != null) {
 			return true;
 		}
 		return false;
@@ -157,13 +165,15 @@ public class AddEffort {
 	public HtmlSelectOneMenu getProjectsListSelectOne() {
 		if (projectsListSelectOne != null) {
 			session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Project.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Project> cq = cb.createQuery(Project.class);
+			Root<Project> root = cq.from(Project.class);
 			List<String> users = new ArrayList<String>();
 			users.addAll(AdminUser.getUser().getUserList());
 			users.add(AdminUser.getUser().getParent());
 
-			criteria.add(Restrictions.in("createdBy", users));
-			List<Project> projectsList = criteria.list();
+			cq.where(root.get("createdBy").in(users));
+			List<Project> projectsList = session.createQuery(cq).getResultList();
 			UISelectItems selectItems = new UISelectItems();
 			List<SelectItem> items = new ArrayList<SelectItem>();
 			items.add(new SelectItem("", ""));

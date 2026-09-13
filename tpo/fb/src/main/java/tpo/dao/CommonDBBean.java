@@ -21,14 +21,15 @@ import javax.faces.context.FacesContext;
 import javax.mail.Message;
 import javax.mail.MessagingException;
 import javax.persistence.EntityManager;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -159,10 +160,13 @@ public class CommonDBBean extends Parent {
 		try {
 			if (clientLogoList == null) {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Userdetails.class)
-						.createAlias("logindetails", "logindetails").setProjection(Projections.property("userName"));
-				criteria.add(Restrictions.eq("logindetails.logoDisplay", true));
-				clientLogoList = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<String> cq = cb.createQuery(String.class);
+				Root<Userdetails> root = cq.from(Userdetails.class);
+				Join<Object, Object> logindetails = root.join("logindetails");
+				cq.select(root.get("userName"));
+				cq.where(cb.equal(logindetails.get("logoDisplay"), true));
+				clientLogoList = session.createQuery(cq).getResultList();
 			}
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
@@ -212,10 +216,12 @@ public class CommonDBBean extends Parent {
 		Session session = null;
 		try {
 			session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class)
-					.setProjection(Projections.property("rollnumber"));
-			criteria.add(Restrictions.eq("rollnumber", rollNumber));
-			String rollNum = (String) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<String> cq = cb.createQuery(String.class);
+			Root<Registration> root = cq.from(Registration.class);
+			cq.select(root.get("rollnumber"));
+			cq.where(cb.equal(root.get("rollnumber"), rollNumber));
+			String rollNum = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (rollNum == null) {
 				return false;
 			} else {
@@ -235,10 +241,12 @@ public class CommonDBBean extends Parent {
 	public Boolean isCollegeCodeCorrect(String collegeCode) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(College.class)
-					.setProjection(Projections.property("collegeName"));
-			criteria.add(Restrictions.eq("collegeName", collegeCode));
-			String collegeName = (String) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<String> cq = cb.createQuery(String.class);
+			Root<College> root = cq.from(College.class);
+			cq.select(root.get("collegeName"));
+			cq.where(cb.equal(root.get("collegeName"), collegeCode));
+			String collegeName = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (collegeName == null) {
 				return false;
 			} else {
@@ -273,15 +281,13 @@ public class CommonDBBean extends Parent {
 	public void setPassword() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
 			StudentRegistrationBean registrationBean = (StudentRegistrationBean) TpoUtil
 					.getManagedBean(StudentRegistrationBean.class.getSimpleName());
-			criteria.add(Restrictions.eq("rollnumber", registrationBean.getRegistration().getRollnumber()));
-			Registration registration = (Registration) criteria.uniqueResult();
-			if (registration == null) {
-				UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("Please_enter_valid_old_Password"));
-			} else {
-				registration.setPassword(Encryption.getEncryptedString(confirmPassword));
+			cq.where(cb.equal(root.get("rollnumber"), registrationBean.getRegistration().getRollnumber()));
+			Registration registration = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				session.update(registration);
 				UIBackingBean.setSuccessMessage(FbMessageUtil.getLabel("Password_changed_successfully"));
 				EmailUtil emailUtill = getEmailInstance();
@@ -300,16 +306,6 @@ public class CommonDBBean extends Parent {
 					emailUtill.postMail(to, FbMessageUtil.getLabel("Password_reset_successfully"), message.toString(),
 							TpoUtil.ADMIN_EMAIL, Message.RecipientType.BCC);
 				}
-			}
-		} catch (NoSuchAlgorithmException e) {
-			logger.error(e.getMessage());
-			e.printStackTrace();
-		} catch (UnsupportedEncodingException e) {
-			logger.error(e.getMessage());
-			e.printStackTrace();
-		} catch (HibernateException e) {
-			logger.error(e.getMessage());
-			e.printStackTrace();
 		} catch (Exception e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -320,11 +316,13 @@ public class CommonDBBean extends Parent {
 	public void resetDefaultPassword() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
 			StudentRegistrationBean registrationBean = (StudentRegistrationBean) TpoUtil
 					.getManagedBean(StudentRegistrationBean.class.getSimpleName());
-			criteria.add(Restrictions.eq("rollnumber", registrationBean.getRegistration().getRollnumber()));
-			Registration registration = (Registration) criteria.uniqueResult();
+			cq.where(cb.equal(root.get("rollnumber"), registrationBean.getRegistration().getRollnumber()));
+			Registration registration = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (registration == null) {
 				UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("Please_enter_valid_old_Password"));
 			} else {
@@ -364,59 +362,6 @@ public class CommonDBBean extends Parent {
 		}
 	}
 
-	@Transactional(readOnly = false, propagation = Propagation.REQUIRES_NEW)
-	public String resetPassword() {
-		/*
-		 * try { FacesContext context = FacesContext.getCurrentInstance(); oldPassword =
-		 * context.getExternalContext().getRequestParameterMap().get("oldpassword");
-		 * String rollnumber =
-		 * context.getExternalContext().getRequestParameterMap().get("rollnumber");
-		 * Session session = sessionFactory.getCurrentSession(); Criteria criteria =
-		 * session.createCriteria(Registration.class);
-		 * criteria.add(Restrictions.eq("rollnumber", rollnumber));
-		 * criteria.add(Restrictions.eq("password", oldPassword)); Registration
-		 * registration = (Registration) criteria.uniqueResult(); if (registration ==
-		 * null) { UIBackingBean.setErrorMessage(FbMessageUtil.getLabel(
-		 * "Something_is_wrong_is_with_this_URL")); TpoUtil.getRespose().sendRedirect(
-		 * TpoUtil.getBasePath(null) +
-		 * "xhtml/ui/resetStudentPassword.faces?pnsgffmffbhvgkbf=" + oldPassword +
-		 * "&dfdnmfbnndfn=" + rollnumber); } else { String encryptedPass =
-		 * Encryption.getEncryptedString(confirmPassword);
-		 * registration.setPassword(encryptedPass); session.update(registration);
-		 * UIBackingBean.setSuccessMessage(FbMessageUtil.getLabel(
-		 * "Password_changed_successfully"));
-		 * 
-		 * StudentRegistrationBean bean = (StudentRegistrationBean) TpoUtil
-		 * .getManagedBean(StudentRegistrationBean.class.getSimpleName()); if (bean !=
-		 * null) { bean.setCurrentMode(CCPConstant.UPDATE);
-		 * bean.setCurrentCourse(registration.getPersonalinfo().getCurrentCourse());
-		 * bean.setRegistration(registration);
-		 * bean.setPersonalinfo(registration.getPersonalinfo());
-		 * bean.setPercentageinfo(registration.getPercentageinfo());
-		 * bean.setBackdetails(registration.getBackdetails());
-		 * bean.setContactinfo(registration.getContactinfo());
-		 * bean.setAchivements(registration.getAchivements()); }
-		 * 
-		 * Student student = Student.getStudent(); if (student != null) {
-		 * student.setUserName(registration.getFirstName() + " " +
-		 * registration.getLastName());
-		 * student.setRollNumber(registration.getRollnumber()); NativeQuery<?> query =
-		 * session.createSQLQuery( "select userName from college where collegeName = '"
-		 * + registration.getCollegeName() + "'"); student.setCreateBy((String)
-		 * query.uniqueResult()); student.setTheme(registration.getTheme());
-		 * student.setColorCode(registration.getColor()); return "studentHomePage" +
-		 * Student.getStudent().getTheme(); } } } catch (NoSuchAlgorithmException e) {
-		 * logger.error(e.getMessage()); e.printStackTrace(); } catch
-		 * (UnsupportedEncodingException e) { logger.error(e.getMessage());
-		 * e.printStackTrace(); } catch (HibernateException e) {
-		 * logger.error(e.getMessage()); e.printStackTrace(); } catch (IOException e) {
-		 * logger.error(e.getMessage()); logger.error(e.getMessage());
-		 * e.printStackTrace(); } catch (Exception e) { logger.error(e.getMessage());
-		 * e.printStackTrace(); }
-		 * 
-		 * return "";
-		 */ return "";
-	}
 
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRES_NEW)
 	public String resetUserPassword() {
@@ -425,10 +370,13 @@ public class CommonDBBean extends Parent {
 			oldPassword = context.getExternalContext().getRequestParameterMap().get("oldpassword");
 			String userName = context.getExternalContext().getRequestParameterMap().get("rollnumber");
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("userName", userName));
-			criteria.add(Restrictions.eq("password", oldPassword));
-			Logindetails userinfo = (Logindetails) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			cq.where(
+					cb.equal(root.get("userName"), userName),
+					cb.equal(root.get("password"), oldPassword));
+			Logindetails userinfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (userinfo != null) {
 				if (userinfo.getActive()) {
 					String encryptedPass = Encryption.getEncryptedString(confirmPassword);
@@ -742,12 +690,15 @@ public class CommonDBBean extends Parent {
 		if (emailUtill != null) {
 			try {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(StudentFeeDetails.class);
-				criteria.add(Restrictions.eq("reminderOn", true));
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<StudentFeeDetails> cq = cb.createQuery(StudentFeeDetails.class);
+				Root<StudentFeeDetails> root = cq.from(StudentFeeDetails.class);
 				Calendar cal = Calendar.getInstance();
 				cal.add(Calendar.DATE, 7);
-				criteria.add(Restrictions.lt("dueOn", cal.getTime()));
-				List<StudentFeeDetails> feeDetails = criteria.list();
+				cq.where(
+						cb.equal(root.get("reminderOn"), true),
+						cb.lessThan(root.<Date>get("dueOn"), cal.getTime()));
+				List<StudentFeeDetails> feeDetails = session.createQuery(cq).getResultList();
 				if (feeDetails != null) {
 					List<String> emailList;
 					for (StudentFeeDetails detail : feeDetails) {
@@ -820,13 +771,13 @@ public class CommonDBBean extends Parent {
 				Session session = sessionFactory.getCurrentSession();
 				Calendar cal = new GregorianCalendar();
 				cal.add(Calendar.DAY_OF_YEAR, 7);
-				/*
-				 * String date = TpoUtil.getDateToString(TpoUtil.DATE_FORMAT, cal.getTime());
-				 */Criteria criteria = session.createCriteria(Logindetails.class)
-						.createAlias("userdetails", "userdetails")
-						.setProjection(Projections.property("userdetails.email"));
-				criteria.add(Restrictions.eq("validTill", cal.getTime()));
-				List<String> recipients = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<String> cq = cb.createQuery(String.class);
+				Root<Logindetails> root = cq.from(Logindetails.class);
+				Join<Object, Object> userdetails = root.join("userdetails");
+				cq.select(userdetails.get("email"));
+				cq.where(cb.equal(root.<Date>get("validTill"), cal.getTime()));
+				List<String> recipients = session.createQuery(cq).getResultList();
 				if (recipients != null && recipients.size() > 0) {
 					StringBuffer message = new StringBuffer(FbMessageUtil.getLabel("Dear_Customer"));
 					message.append("<br>");
@@ -858,12 +809,13 @@ public class CommonDBBean extends Parent {
 				Session session = sessionFactory.getCurrentSession();
 				Calendar cal = new GregorianCalendar();
 				cal.add(Calendar.DAY_OF_YEAR, -1);
-				/*
-				 * String date = TpoUtil.getDateToString(TpoUtil.DATE_FORMAT, cal.getTime());
-				 */Criteria criteria = session.createCriteria(Logindetails.class);
-				criteria.add(Restrictions.le("validTill", cal.getTime()));
-				criteria.add(Restrictions.eq("active", true));
-				List<Logindetails> logindetailsList = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+				Root<Logindetails> root = cq.from(Logindetails.class);
+				cq.where(
+						cb.lessThanOrEqualTo(root.<Date>get("validTill"), cal.getTime()),
+						cb.equal(root.get("active"), true));
+				List<Logindetails> logindetailsList = session.createQuery(cq).getResultList();
 				if (logindetailsList != null && logindetailsList.size() > 0) {
 					StringBuffer message = new StringBuffer(FbMessageUtil.getLabel("Dear_Customer"));
 					message.append("<br>");
@@ -871,9 +823,10 @@ public class CommonDBBean extends Parent {
 					for (Logindetails logindetails : logindetailsList) {
 						recipients.add(logindetails.getUserdetails().getEmail());
 						if (!CCPConstant.SUPERUSER.equals(logindetails.getRole())) {
-							Criteria criteria1 = session.createCriteria(Logindetails.class);
-							criteria1.add(Restrictions.eq("createdBy", logindetails.getUserName()));
-							List<Logindetails> list = criteria1.list();
+							CriteriaQuery<Logindetails> cq1 = cb.createQuery(Logindetails.class);
+							Root<Logindetails> root1 = cq1.from(Logindetails.class);
+							cq1.where(cb.equal(root1.get("createdBy"), logindetails.getUserName()));
+							List<Logindetails> list = session.createQuery(cq1).getResultList();
 							for (Logindetails logindetailsObj : list) {
 								logindetailsObj.setActive(false);
 								session.update(logindetailsObj);
@@ -907,10 +860,13 @@ public class CommonDBBean extends Parent {
 		Boolean flag = false;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
-			criteria.add(Restrictions.eq("rollnumber", rollnumber));
-			criteria.add(Restrictions.eq("password", password));
-			Registration registration = (Registration) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			cq.where(
+					cb.equal(root.get("rollnumber"), rollnumber),
+					cb.equal(root.get("password"), password));
+			Registration registration = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (registration != null) {
 				registration.setEmailVarified(true);
 				session.update(registration);
@@ -934,10 +890,13 @@ public class CommonDBBean extends Parent {
 		try {
 
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("userName", userName));
-			criteria.add(Restrictions.eq("password", password));
-			Logindetails loginDetails = (Logindetails) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			cq.where(
+					cb.equal(root.get("userName"), userName),
+					cb.equal(root.get("password"), password));
+			Logindetails loginDetails = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (loginDetails != null) {
 				Userdetails userdetails = loginDetails.getUserdetails();
 				userdetails.setEmailVarified(true);
@@ -1002,10 +961,13 @@ public class CommonDBBean extends Parent {
 	public boolean changeStudentPassword(String userName, String password, String newPass) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
-			criteria.add(Restrictions.eq("rollnumber", userName));
-			criteria.add(Restrictions.eq("password", password));
-			Registration registration = (Registration) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			cq.where(
+					cb.equal(root.get("rollnumber"), userName),
+					cb.equal(root.get("password"), password));
+			Registration registration = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (registration != null) {
 				registration.setPassword(newPass);
 				session.update(registration);
@@ -1025,10 +987,13 @@ public class CommonDBBean extends Parent {
 	public boolean changeAdminPassword(String userName, String password, String newPass) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Logindetails.class);
-			criteria.add(Restrictions.eq("userName", userName));
-			criteria.add(Restrictions.eq("password", password));
-			Logindetails loginDetails = (Logindetails) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+			Root<Logindetails> root = cq.from(Logindetails.class);
+			cq.where(
+					cb.equal(root.get("userName"), userName),
+					cb.equal(root.get("password"), password));
+			Logindetails loginDetails = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (loginDetails != null) {
 				loginDetails.setPassword(newPass);
 				session.update(loginDetails);
@@ -1048,9 +1013,11 @@ public class CommonDBBean extends Parent {
 	public boolean verifyMobileNumber(String enrollmetNo) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Contactinfo.class);
-			criteria.add(Restrictions.eq("rollnumber", enrollmetNo));
-			Contactinfo contactinfo = (Contactinfo) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Contactinfo> cq = cb.createQuery(Contactinfo.class);
+			Root<Contactinfo> root = cq.from(Contactinfo.class);
+			cq.where(cb.equal(root.get("rollnumber"), enrollmetNo));
+			Contactinfo contactinfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (contactinfo != null) {
 				contactinfo.setNumberVerified(true);
 				session.update(contactinfo);
@@ -1094,43 +1061,51 @@ public class CommonDBBean extends Parent {
 
 	public List<HallTicketConnect> getHallTicketList(String rollNumber) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicketConnect.class);
-		criteria.add(Restrictions.eq("id.rollnumber", rollNumber));
-		List<HallTicketConnect> hallTicketList = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicketConnect> cq = cb.createQuery(HallTicketConnect.class);
+		Root<HallTicketConnect> root = cq.from(HallTicketConnect.class);
+		cq.where(cb.equal(root.get("id").get("rollnumber"), rollNumber));
+		List<HallTicketConnect> hallTicketList = session.createQuery(cq).getResultList();
 		return hallTicketList;
 	}
 
 	public List<HallTicket> getOppeningList(String userName) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
-		criteria.add(Restrictions.eq("userName", userName));
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
+		cq.where(cb.equal(root.get("userName"), userName));
 		/*
 		 * Date date
 		 * =TpoUtil.getFormatedDateInyyyyMMddHHMMss(Calendar.getInstance().getTime());
-		 * criteria.add(Restrictions.ge("id.hallTicket.lastDateToApply", date));
+		 * cq.where(cb.and(cq.getRestriction(), cb.greaterThanOrEqualTo(root.get("id").get("hallTicket").get("lastDateToApply"), date)));
 		 */
-		List<HallTicket> hallTicketList = criteria.list();
+		List<HallTicket> hallTicketList = session.createQuery(cq).getResultList();
 		return hallTicketList;
 	}
 
 	public List<HallTicket> aplliedListForCompany(String companyID) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
-		criteria.add(Restrictions.eq("companyID", Integer.parseInt(companyID)));
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
+		cq.where(cb.equal(root.get("companyID"), Integer.parseInt(companyID)));
 		/*
 		 * Date date
 		 * =TpoUtil.getFormatedDateInyyyyMMddHHMMss(Calendar.getInstance().getTime());
 		 * criteria.add(Restrictions.ge("id.hallTicket.lastDateToApply", date));
 		 */
-		List<HallTicket> hallTicketList = criteria.list();
+		List<HallTicket> hallTicketList = session.createQuery(cq).getResultList();
 		return hallTicketList;
 	}
 
 	public List<Company> getCompanyListForAdmin(String userName) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Company.class);
-		criteria.add(Restrictions.eq("createdBy", userName));
-		List<Company> companies = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+		Root<Company> root = cq.from(Company.class);
+		cq.where(cb.equal(root.get("createdBy"), userName));
+		List<Company> companies = session.createQuery(cq).getResultList();
 		return companies;
 	}
 
@@ -1182,17 +1157,20 @@ public class CommonDBBean extends Parent {
 		List<HallTicket> list = null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(HallTicket.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+			Root<HallTicket> root = cq.from(HallTicket.class);
 			NativeQuery<?> query = getCreatedBy(enrollmentNo, session);
 			String createdBy = (String) query.uniqueResult();
 			List<String> createdByList = new ArrayList<String>(2);
 			createdByList.add(createdBy);
 			createdByList.add(supperUser);
-			criteria.add(Restrictions.in("userName", createdByList));
-			criteria.add(Restrictions.eq("isActive", true));
 			Date date = TpoUtil.getFormatedDateInyyyyMMddHHMMss(Calendar.getInstance().getTime());
-			criteria.add(Restrictions.ge("lastDateToApply", date));
-			list = criteria.list();
+			cq.where(
+					root.get("userName").in(createdByList),
+					cb.equal(root.get("isActive"), true),
+					cb.greaterThanOrEqualTo(root.<Date>get("lastDateToApply"), date));
+			list = session.createQuery(cq).getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -1205,10 +1183,14 @@ public class CommonDBBean extends Parent {
 
 	public char validateStudentLogin(String enrollmentNo, String encryptedPassword) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Registration.class).setProjection(Projections.property("status"));
-		criteria.add(Restrictions.eq("rollnumber", enrollmentNo));
-		criteria.add(Restrictions.eq("password", encryptedPassword));
-		Boolean status = (Boolean) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Boolean> cq = cb.createQuery(Boolean.class);
+		Root<Registration> root = cq.from(Registration.class);
+		cq.select(root.get("status"));
+		cq.where(
+				cb.equal(root.get("rollnumber"), enrollmentNo),
+				cb.equal(root.get("password"), encryptedPassword));
+		Boolean status = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (status != null) {
 			if (!status) {
 				return 'B';
@@ -1220,10 +1202,14 @@ public class CommonDBBean extends Parent {
 
 	public String validateAdminLogin(String userName, String encryptedPassword) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Logindetails.class).setProjection(Projections.property("role"));
-		criteria.add(Restrictions.eq("userName", userName));
-		criteria.add(Restrictions.eq("password", encryptedPassword));
-		String role = (String) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<String> cq = cb.createQuery(String.class);
+		Root<Logindetails> root = cq.from(Logindetails.class);
+		cq.select(root.get("role"));
+		cq.where(
+				cb.equal(root.get("userName"), userName),
+				cb.equal(root.get("password"), encryptedPassword));
+		String role = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (role != null) {
 			return role;
 		}
@@ -1233,16 +1219,19 @@ public class CommonDBBean extends Parent {
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRES_NEW)
 	public void changeHallTicketStatus(String enrollmentNo, Integer hallticketid, boolean isApplied) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
-		criteria.add(Restrictions.eq("hallTicketId", hallticketid));
-		HallTicket hallTicket = (HallTicket) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
+		cq.where(cb.equal(root.get("hallTicketId"), hallticketid));
+		HallTicket hallTicket = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (hallTicket != null) {
 			HallTicketConnectID connectID = new HallTicketConnectID();
 			connectID.setHallTicket(hallTicket);
 			connectID.setRollnumber(enrollmentNo);
-			criteria = session.createCriteria(HallTicketConnect.class);
-			criteria.add(Restrictions.eq("id", connectID));
-			HallTicketConnect hallTicketConnect = (HallTicketConnect) criteria.uniqueResult();
+			CriteriaQuery<HallTicketConnect> cqConnect = cb.createQuery(HallTicketConnect.class);
+			Root<HallTicketConnect> connectRoot = cqConnect.from(HallTicketConnect.class);
+			cqConnect.where(cb.equal(connectRoot.get("id"), connectID));
+			HallTicketConnect hallTicketConnect = session.createQuery(cqConnect).getResultStream().findFirst().orElse(null);
 			if (hallTicketConnect != null) {
 				hallTicketConnect.setIsApplied(isApplied);
 				hallTicketConnect.setAppliedOn(Calendar.getInstance().getTime());
@@ -1259,17 +1248,21 @@ public class CommonDBBean extends Parent {
 	@Transactional(readOnly = false, propagation = Propagation.REQUIRES_NEW)
 	public String verifyHallTicketStatus(String enrollmentNo, Integer hallticketid, String digitalSignature) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
-		criteria.add(Restrictions.eq("hallTicketId", hallticketid));
-		criteria.add(Restrictions.eq("digitalSignature", digitalSignature));
-		HallTicket hallTicket = (HallTicket) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
+		cq.where(
+				cb.equal(root.get("hallTicketId"), hallticketid),
+				cb.equal(root.get("digitalSignature"), digitalSignature));
+		HallTicket hallTicket = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (hallTicket != null) {
 			HallTicketConnectID connectID = new HallTicketConnectID();
 			connectID.setHallTicket(hallTicket);
 			connectID.setRollnumber(enrollmentNo);
-			criteria = session.createCriteria(HallTicketConnect.class);
-			criteria.add(Restrictions.eq("id", connectID));
-			HallTicketConnect hallTicketConnect = (HallTicketConnect) criteria.uniqueResult();
+			CriteriaQuery<HallTicketConnect> cqConnect = cb.createQuery(HallTicketConnect.class);
+			Root<HallTicketConnect> connectRoot = cqConnect.from(HallTicketConnect.class);
+			cqConnect.where(cb.equal(connectRoot.get("id"), connectID));
+			HallTicketConnect hallTicketConnect = session.createQuery(cqConnect).getResultStream().findFirst().orElse(null);
 			if (hallTicketConnect != null
 					&& (hallTicketConnect.getArrived() == null || !hallTicketConnect.getArrived())) {
 				hallTicketConnect.setArrived(true);
@@ -1284,25 +1277,31 @@ public class CommonDBBean extends Parent {
 
 	public HallTicket getHallTicket(Integer hallTicketId) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicket.class);
-		criteria.add(Restrictions.eq("hallTicketId", hallTicketId));
-		return (HallTicket) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+		Root<HallTicket> root = cq.from(HallTicket.class);
+		cq.where(cb.equal(root.get("hallTicketId"), hallTicketId));
+		return session.createQuery(cq).getResultStream().findFirst().orElse(null);
 	}
 
 	public Registration getRegistration(String enrollmentNo) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Registration.class);
-		criteria.add(Restrictions.eq("rollnumber", enrollmentNo));
-		return (Registration) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+		Root<Registration> root = cq.from(Registration.class);
+		cq.where(cb.equal(root.get("rollnumber"), enrollmentNo));
+		return session.createQuery(cq).getResultStream().findFirst().orElse(null);
 	}
 
 	public void insertIntoResult(Session session, String loginName, String testName, Integer noOfQuestions, Double time,
 			String createdBy) {
 
-		Criteria criteria = session.createCriteria(Result.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Result> cq = cb.createQuery(Result.class);
+		Root<Result> root = cq.from(Result.class);
 		ResultId id = new ResultId(loginName, 1);
-		criteria.add(Restrictions.eq("id", id));
-		Result resultObj = (Result) criteria.uniqueResult();
+		cq.where(cb.equal(root.get("id"), id));
+		Result resultObj = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		Result result = new Result();
 		if (resultObj == null) {
 			result.setId(id);
@@ -1358,25 +1357,31 @@ public class CommonDBBean extends Parent {
 
 	public BroadCastMessage getCurrentBroadCastMessage(String userName, boolean dateFlag) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(BroadCastMessage.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<BroadCastMessage> cq = cb.createQuery(BroadCastMessage.class);
+		Root<BroadCastMessage> root = cq.from(BroadCastMessage.class);
+		List<Predicate> predicates = new ArrayList<Predicate>();
 		if (userName != null)
-			criteria.add(Restrictions.eq("userName", userName));
+			predicates.add(cb.equal(root.get("userName"), userName));
 		else {
-			criteria.add(Restrictions.eq("userName", AdminUser.getUser().getUserName()));
+			predicates.add(cb.equal(root.get("userName"), AdminUser.getUser().getUserName()));
 		}
 		if (dateFlag) {
 			Calendar calendar = Calendar.getInstance();
 			Date date = TpoUtil.getFormatedDateInyyyyMMddHHMMss(calendar.getTime());
-			criteria.add(Restrictions.le("validFrom", date));
-			criteria.add(Restrictions.ge("validTill", date));
+			predicates.add(cb.lessThanOrEqualTo(root.<Date>get("validFrom"), date));
+			predicates.add(cb.greaterThanOrEqualTo(root.<Date>get("validTill"), date));
 		}
-		BroadCastMessage broadCastMessage = (BroadCastMessage) criteria.uniqueResult();
+		cq.where(predicates.toArray(new Predicate[0]));
+		BroadCastMessage broadCastMessage = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		return broadCastMessage;
 	}
 
 	public List<Notice> getNoticForStudent(String enNo, boolean studentSpecific) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Notice.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+		Root<Notice> root = cq.from(Notice.class);
 		NativeQuery<?> query = getCreatedBy(enNo, session);
 		String createdBy = (String) query.uniqueResult();
 		List<String> createdByList = new ArrayList<String>(3);
@@ -1387,47 +1392,57 @@ public class CommonDBBean extends Parent {
 			createdByList.add(supperUser);
 			createdByList.add(enNo);
 		}
-		criteria.add(Restrictions.in("createdBy", createdByList));
-		criteria.add(Restrictions.eq("active", true));
-		List<Notice> nList = criteria.list();
+		cq.where(
+				root.get("createdBy").in(createdByList),
+				cb.equal(root.get("active"), true));
+		List<Notice> nList = session.createQuery(cq).getResultList();
 		return nList;
 	}
 
 	public List<DocumentList> getDocumentListForStudent(String enNo) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(DocumentList.class);
-		criteria.add(Restrictions.eq("documentID.rollnumber", enNo));
-		List<DocumentList> nList = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+		Root<DocumentList> root = cq.from(DocumentList.class);
+		cq.where(cb.equal(root.get("documentID").get("rollnumber"), enNo));
+		List<DocumentList> nList = session.createQuery(cq).getResultList();
 		return nList;
 	}
 
 	public DocumentList getDocumentForStudent(String enNo, String documentName) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(DocumentList.class);
-		criteria.add(Restrictions.eq("documentID.rollnumber", enNo));
-		criteria.add(Restrictions.eq("documentID.documentName", documentName));
-		DocumentList nList = (DocumentList) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<DocumentList> cq = cb.createQuery(DocumentList.class);
+		Root<DocumentList> root = cq.from(DocumentList.class);
+		cq.where(
+				cb.equal(root.get("documentID").get("rollnumber"), enNo),
+				cb.equal(root.get("documentID").get("documentName"), documentName));
+		DocumentList nList = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		return nList;
 	}
 
 	public List<Result> getResultForStudent(String enNo) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Result.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<Result> cq = cb.createQuery(Result.class);
+		Root<Result> root = cq.from(Result.class);
 		/*
 		 * SQLQuery query = getCreatedBy(enNo, session); String createdBy =
 		 * (String)query.uniqueResult(); criteria.add(Restrictions.eq("createdBy",
 		 * createdBy));
-		 */criteria.add(Restrictions.eq("id.loginname", enNo));
-		List<Result> resultList = criteria.list();
+		 */
+		cq.where(cb.equal(root.get("id").get("loginname"), enNo));
+		List<Result> resultList = session.createQuery(cq).getResultList();
 		List<Result> resultListNew = new ArrayList<Result>();
 
 		Set<String> examNames = new HashSet<String>();
 		for (Result result : resultList) {
 			examNames.add(result.getTestName());
 		}
-		criteria = session.createCriteria(Exam.class);
-		criteria.add(Restrictions.in("testname", examNames));
-		List<Exam> examList = criteria.list();
+		CriteriaQuery<Exam> cqExam = cb.createQuery(Exam.class);
+		Root<Exam> examRoot = cqExam.from(Exam.class);
+		cqExam.where(examRoot.get("testname").in(examNames));
+		List<Exam> examList = session.createQuery(cqExam).getResultList();
 		File file;
 		for (Result result : resultList) {
 			for (Exam exam : examList) {
@@ -1447,12 +1462,15 @@ public class CommonDBBean extends Parent {
 
 	public List<StudentFeeDetails> getStudentFeeList(String enNo) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(StudentFeeDetails.class);
-		criteria.add(Restrictions.eq("rollNumber", enNo));
-		criteria.add(Restrictions.eq("reminderOn", true));
-		criteria.add(Restrictions.isNotNull("amountDue"));
-		criteria.add(Restrictions.isNotNull("dueOn"));
-		List<StudentFeeDetails> resultList = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<StudentFeeDetails> cq = cb.createQuery(StudentFeeDetails.class);
+		Root<StudentFeeDetails> root = cq.from(StudentFeeDetails.class);
+		cq.where(
+				cb.equal(root.get("rollNumber"), enNo),
+				cb.equal(root.get("reminderOn"), true),
+				cb.isNotNull(root.get("amountDue")),
+				cb.isNotNull(root.get("dueOn")));
+		List<StudentFeeDetails> resultList = session.createQuery(cq).getResultList();
 		return resultList;
 	}
 
@@ -1481,10 +1499,13 @@ public class CommonDBBean extends Parent {
 			EmailUtil emailUtill = getEmailInstance();
 			if (emailUtill != null) {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Registration.class);
-				criteria.add(Restrictions.eq("rollnumber", enrollmentNo));
-				criteria.add(Restrictions.eq("email", email));
-				Registration registration = (Registration) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+				Root<Registration> root = cq.from(Registration.class);
+				cq.where(
+						cb.equal(root.get("rollnumber"), enrollmentNo),
+						cb.equal(root.get("email"), email));
+				Registration registration = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (registration != null) {
 					List<String> recipients = new ArrayList<String>(1);
 					recipients.add(registration.getEmail());
@@ -1531,28 +1552,31 @@ public class CommonDBBean extends Parent {
 			EmailUtil emailUtill = getEmailInstance();
 			if (emailUtill != null) {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Logindetails.class);
-				criteria.createAlias("userdetails", "userdetails");
-				criteria.add(Restrictions.eq("userName", userName));
-				criteria.add(Restrictions.eq("userdetails.email", email));
-				Logindetails userInfo = (Logindetails) criteria.uniqueResult();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Logindetails> cq = cb.createQuery(Logindetails.class);
+				Root<Logindetails> root = cq.from(Logindetails.class);
+				Join<Object, Object> userdetails = root.join("userdetails");
+				cq.where(
+						cb.equal(root.get("userName"), userName),
+						cb.equal(userdetails.get("email"), email));
+				Logindetails userInfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 				if (userInfo != null) {
-					Userdetails userdetails = userInfo.getUserdetails();
+					Userdetails userdetail = userInfo.getUserdetails();
 					List<String> recipients = new ArrayList<String>(1);
-					recipients.add(userdetails.getEmail());
+					recipients.add(userdetail.getEmail());
 					StringBuffer subject = new StringBuffer("Hi ");
-					subject.append(userdetails.getUserName());
+					subject.append(userdetail.getUserName());
 					subject.append(",Password forgot link");
 					StringBuffer message = new StringBuffer("Hi ");
-					message.append(userdetails.getUserName());
+					message.append(userdetail.getUserName());
 					message.append(",<br>");
 					message.append(FbMessageUtil.getLabel("reset_your_password"));
 					message.append(" <br><br><font color=green size=5>");
 					message.append(FbMessageUtil.getLabel("Your_User_Name_is"));
-					message.append(" " + userdetails.getUserName());
+					message.append(" " + userdetail.getUserName());
 					message.append("</font>");
 					message.append("<br><br><a href='" + basePath + "xhtml/resetUserPassword.faces?pnsgffmffbhvgkbf="
-							+ userInfo.getPassword() + "&dfdnmfbnndfn=" + userdetails.getUserName() + "'>"
+							+ userInfo.getPassword() + "&dfdnmfbnndfn=" + userdetail.getUserName() + "'>"
 							+ FbMessageUtil.getLabel("Please_click_on_this_link_to_reset_your_password") + "</a><br>");
 					message.append(TpoUtil.getMesageString());
 					emailUtill.postMail(recipients, subject.toString(), message.toString(), TpoUtil.ADMIN_EMAIL,
@@ -1597,9 +1621,12 @@ public class CommonDBBean extends Parent {
 		EmailUtil emailUtill = getEmailInstance();
 		if (emailUtill != null) {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(CommonData.class).setProjection(Projections.property("value"));
-			criteria.add(Restrictions.eq("name", name).ignoreCase());
-			List<String> list = criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<String> cq = cb.createQuery(String.class);
+			Root<CommonData> root = cq.from(CommonData.class);
+			cq.select(root.get("value"));
+			cq.where(cb.equal(cb.lower(root.get("name")), name.toLowerCase()));
+			List<String> list = session.createQuery(cq).getResultList();
 			if (list != null) {
 				return list;
 			} else {
@@ -1695,9 +1722,11 @@ public class CommonDBBean extends Parent {
 	public Company getCompnay(Integer companyID) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Company.class);
-			criteria.add(Restrictions.eq("companyID", companyID));
-			Company company = (Company) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+			Root<Company> root = cq.from(Company.class);
+			cq.where(cb.equal(root.get("companyID"), companyID));
+			Company company = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (company != null) {
 				return company;
 			}
@@ -1719,9 +1748,11 @@ public class CommonDBBean extends Parent {
 				ids.add(Integer.valueOf(id));
 			}
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Company.class);
-			criteria.add(Restrictions.in("companyID", ids));
-			return criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+			Root<Company> root = cq.from(Company.class);
+			cq.where(root.get("companyID").in(ids));
+			return session.createQuery(cq).getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -1735,9 +1766,12 @@ public class CommonDBBean extends Parent {
 	public byte[] getCompnayLogo(Integer companyID) {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Company.class).setProjection(Projections.property("logo"));
-			criteria.add(Restrictions.eq("companyID", companyID));
-			Blob logo = (Blob) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Blob> cq = cb.createQuery(Blob.class);
+			Root<Company> root = cq.from(Company.class);
+			cq.select(root.get("logo"));
+			cq.where(cb.equal(root.get("companyID"), companyID));
+			Blob logo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (logo != null) {
 				return TpoUtil.convertInputStreamToBytesArray(logo.getBinaryStream());
 			}
@@ -1771,9 +1805,11 @@ public class CommonDBBean extends Parent {
 		Userdetails userInfo = null;
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Userdetails.class);
-			criteria.add(Restrictions.eq("username", userName));
-			userInfo = (Userdetails) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Userdetails> cq = cb.createQuery(Userdetails.class);
+			Root<Userdetails> root = cq.from(Userdetails.class);
+			cq.where(cb.equal(root.get("username"), userName));
+			userInfo = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -1788,11 +1824,14 @@ public class CommonDBBean extends Parent {
 		if (oppeninglist == null) {
 			try {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(HallTicket.class);
-				criteria.add(Restrictions.eq("isActive", true));
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+				Root<HallTicket> root = cq.from(HallTicket.class);
 				Date date = TpoUtil.getFormatedDateInyyyyMMddHHMMss(Calendar.getInstance().getTime());
-				criteria.add(Restrictions.ge("lastDateToApply", date));
-				oppeninglist = criteria.list();
+				cq.where(
+						cb.equal(root.get("isActive"), true),
+						cb.greaterThanOrEqualTo(root.<Date>get("lastDateToApply"), date));
+				oppeninglist = session.createQuery(cq).getResultList();
 				if (oppeninglist != null) {
 					for (HallTicket hallTicket : oppeninglist) {
 						Company company = getCompnay(hallTicket.getCompanyID());
@@ -1818,9 +1857,11 @@ public class CommonDBBean extends Parent {
 			BookmarkID id = new BookmarkID();
 			id.setUserName(AdminUser.getUser().getUserName());
 			id.setBookMark(name);
-			Criteria criteria = session.createCriteria(Bookmark.class);
-			criteria.add(Restrictions.eq("id", id));
-			bookmark = (Bookmark) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Bookmark> cq = cb.createQuery(Bookmark.class);
+			Root<Bookmark> root = cq.from(Bookmark.class);
+			cq.where(cb.equal(root.get("id"), id));
+			bookmark = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (bookmark == null) {
 				bookmark = new Bookmark();
 				bookmark.setId(id);
@@ -1843,9 +1884,11 @@ public class CommonDBBean extends Parent {
 			BookmarkID id = new BookmarkID();
 			id.setUserName(AdminUser.getUser().getUserName());
 			id.setBookMark(name);
-			Criteria criteria = session.createCriteria(Bookmark.class);
-			criteria.add(Restrictions.eq("id", id));
-			bookmark = (Bookmark) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Bookmark> cq = cb.createQuery(Bookmark.class);
+			Root<Bookmark> root = cq.from(Bookmark.class);
+			cq.where(cb.equal(root.get("id"), id));
+			bookmark = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 			if (bookmark != null) {
 				session.delete(bookmark);
 			}
@@ -1865,9 +1908,11 @@ public class CommonDBBean extends Parent {
 			BookmarkID id = new BookmarkID();
 			id.setUserName(AdminUser.getUser().getUserName());
 			id.setBookMark(name);
-			Criteria criteria = session.createCriteria(Bookmark.class);
-			criteria.add(Restrictions.eq("id", id));
-			return bookmark = (Bookmark) criteria.uniqueResult();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Bookmark> cq = cb.createQuery(Bookmark.class);
+			Root<Bookmark> root = cq.from(Bookmark.class);
+			cq.where(cb.equal(root.get("id"), id));
+			return bookmark = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
@@ -1882,11 +1927,12 @@ public class CommonDBBean extends Parent {
 	public List<Bookmark> getBookmarkList() {
 		List<Bookmark> list = null;
 		try {
-			Bookmark bookmark = null;
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Bookmark.class);
-			criteria.add(Restrictions.eq("id.userName", AdminUser.getUser().getUserName()));
-			list = criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Bookmark> cq = cb.createQuery(Bookmark.class);
+			Root<Bookmark> root = cq.from(Bookmark.class);
+			cq.where(cb.equal(root.get("id").get("userName"), AdminUser.getUser().getUserName()));
+			list = session.createQuery(cq).getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();
@@ -1960,13 +2006,15 @@ public class CommonDBBean extends Parent {
 				CommandLink link = (CommandLink) event.getSource();
 				if (link != null) {
 					session = sessionFactory.getCurrentSession();
-					Criteria criteria = session.createCriteria(Company.class);
+					CriteriaBuilder cb = session.getCriteriaBuilder();
+					CriteriaQuery<Company> cq = cb.createQuery(Company.class);
+					Root<Company> root = cq.from(Company.class);
 					List<UIComponent> list = link.getChildren();
 					UIParameter parameter = (UIParameter) list.get(0);
 					String companyNames = (String) parameter.getValue();
 					String[] cmpnyNames = companyNames.split(",");
-					criteria.add(Restrictions.in("companyname", cmpnyNames));
-					cList = criteria.list();
+					cq.where(root.get("companyname").in((Object[]) cmpnyNames));
+					cList = session.createQuery(cq).getResultList();
 				}
 			}
 		} catch (HibernateException e) {
@@ -2053,13 +2101,15 @@ public class CommonDBBean extends Parent {
 	public List<Notice> getNoticeList() {
 		if (noticeList == null) {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Notice.class);
-			criteria.add(Restrictions.eq("active", true));
-			criteria.add(Restrictions.isNull("studentSpecific"));
-			criteria.addOrder(Order.asc("expiryDate"));
-			criteria.setMaxResults(10);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Notice> cq = cb.createQuery(Notice.class);
+			Root<Notice> root = cq.from(Notice.class);
+			cq.where(
+					cb.equal(root.get("active"), true),
+					cb.isNull(root.get("studentSpecific")));
+			cq.orderBy(cb.asc(root.get("expiryDate")));
 			int index = 200;
-			noticeList = criteria.list();
+			noticeList = session.createQuery(cq).setMaxResults(10).getResultList();
 			for (Notice notice : noticeList) {
 				notice.setIndex(index);
 				index += 100;
@@ -2070,9 +2120,12 @@ public class CommonDBBean extends Parent {
 
 	public boolean isUserExist(String userName) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(Logindetails.class).setProjection(Projections.property("userName"));
-		criteria.add(Restrictions.eq("userName", userName));
-		String userNameObj = (String) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<String> cq = cb.createQuery(String.class);
+		Root<Logindetails> root = cq.from(Logindetails.class);
+		cq.select(root.get("userName"));
+		cq.where(cb.equal(root.get("userName"), userName));
+		String userNameObj = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (userNameObj != null) {
 			userNameObj = null;
 			return true;
@@ -2087,10 +2140,13 @@ public class CommonDBBean extends Parent {
 		StringBuffer emailMessage;
 		String subject;
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicketConnect.class);
-		criteria.add(Restrictions.eq("id.rollnumber", rollNumber));
-		criteria.add(Restrictions.eq("id.hallTicket.hallTicketId", hallTicketId));
-		HallTicketConnect hallTicketConnect = (HallTicketConnect) criteria.uniqueResult();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicketConnect> cq = cb.createQuery(HallTicketConnect.class);
+		Root<HallTicketConnect> root = cq.from(HallTicketConnect.class);
+		cq.where(
+				cb.equal(root.get("id").get("rollnumber"), rollNumber),
+				cb.equal(root.get("id").get("hallTicket").get("hallTicketId"), hallTicketId));
+		HallTicketConnect hallTicketConnect = session.createQuery(cq).getResultStream().findFirst().orElse(null);
 		if (hallTicketConnect != null) {
 			subject = "Your request for " + hallTicketConnect.getId().getHallTicket().getCompanyName();
 			Registration registration = session.get(Registration.class, hallTicketConnect.getId().getRollnumber());
@@ -2147,9 +2203,11 @@ public class CommonDBBean extends Parent {
 	public List<CustomerReview> getReviewList() {
 		if (customerReviewList == null) {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(CustomerReview.class);
-			criteria.add(Restrictions.ge("starRating", 4));
-			customerReviewList = criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<CustomerReview> cq = cb.createQuery(CustomerReview.class);
+			Root<CustomerReview> root = cq.from(CustomerReview.class);
+			cq.where(cb.greaterThanOrEqualTo(root.get("starRating"), 4));
+			customerReviewList = session.createQuery(cq).getResultList();
 		}
 		return customerReviewList;
 	}
@@ -2158,10 +2216,13 @@ public class CommonDBBean extends Parent {
 		if (selectedStudentList == null) {
 			try {
 				Session session = sessionFactory.getCurrentSession();
-				Criteria criteria = session.createCriteria(Registration.class).createAlias("personalinfo", "p");
-				criteria.add(Restrictions.ne("p.companyName", ""));
-				criteria.addOrder(Order.desc("lastUpdated"));
-				selectedStudentList = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+				Root<Registration> root = cq.from(Registration.class);
+				Join<Object, Object> p = root.join("personalinfo");
+				cq.where(cb.notEqual(p.get("companyName"), ""));
+				cq.orderBy(cb.desc(root.get("lastUpdated")));
+				selectedStudentList = session.createQuery(cq).getResultList();
 			} catch (HibernateException e) {
 				logger.error(e.getMessage());
 				e.printStackTrace();

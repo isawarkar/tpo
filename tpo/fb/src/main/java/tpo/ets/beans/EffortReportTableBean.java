@@ -15,11 +15,14 @@ import java.util.List;
 
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -82,21 +85,26 @@ public class EffortReportTableBean extends EffortTableBean {
 
 	private List<EmployeeEfforts> getTheEffortList() {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(EmployeeEfforts.class);
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<EmployeeEfforts> cq = cb.createQuery(EmployeeEfforts.class);
+		Root<EmployeeEfforts> root = cq.from(EmployeeEfforts.class);
+		Join<Object, Object> logindetails = root.join("logindetails");
+		List<Predicate> predicates = new ArrayList<Predicate>();
 		String adminName = AdminUser.getUser().getUserName();
-		criteria.add(Restrictions.ne("logindetails.userName", adminName));
-		criteria.add(Restrictions.eq("createdBy", AdminUser.getUser().getUserName()));
+		predicates.add(cb.notEqual(logindetails.get("userName"), adminName));
+		predicates.add(cb.equal(root.get("createdBy"), AdminUser.getUser().getUserName()));
 
 		if (employeeName != null && !employeeName.isEmpty()) {
-			criteria.add(Restrictions.eq("logindetails.userName", employeeName));
+			predicates.add(cb.equal(logindetails.get("userName"), employeeName));
 		}
 		if (date != null && !date.equals("") && toDate != null && !toDate.equals("")) {
-			criteria.add(Restrictions.ge("sdate", date));
-			criteria.add(Restrictions.le("sdate", toDate));
+			predicates.add(cb.greaterThanOrEqualTo(root.<Date>get("sdate"), date));
+			predicates.add(cb.lessThanOrEqualTo(root.<Date>get("sdate"), toDate));
 		} else if (date != null && !date.equals("") && (toDate == null || toDate.equals(""))) {
-			criteria.add(Restrictions.like("sdate", date));
+			predicates.add(cb.like(root.get("sdate").as(String.class), String.valueOf(date)));
 		}
-		List<EmployeeEfforts> effortsList = criteria.list();
+		cq.where(predicates.toArray(new Predicate[0]));
+		List<EmployeeEfforts> effortsList = session.createQuery(cq).getResultList();
 		return effortsList;
 	}
 
@@ -128,21 +136,25 @@ public class EffortReportTableBean extends EffortTableBean {
 				toDate = TpoUtil.getWeekEndDate();
 			}
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(EmployeeEfforts.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<EmployeeEfforts> cq = cb.createQuery(EmployeeEfforts.class);
+			Root<EmployeeEfforts> root = cq.from(EmployeeEfforts.class);
+			Join<Object, Object> logindetails = root.join("logindetails");
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String adminName = AdminUser.getUser().getUserName();
-			criteria.add(Restrictions.ne("logindetails.userName", adminName));
+			predicates.add(cb.notEqual(logindetails.get("userName"), adminName));
 			String queryStr = "select count(username) from employee_efforts where username !='" + adminName + "'";
-			criteria.add(Restrictions.eq("createdBy", AdminUser.getUser().getUserName()));
+			predicates.add(cb.equal(root.get("createdBy"), AdminUser.getUser().getUserName()));
 			
 			if (userNameObj != null) {
 				employeeName = userNameObj;
 			}
 
 			if (employeeName != null && !employeeName.isEmpty()) {
-				criteria.add(Restrictions.eq("logindetails.userName", employeeName));
+				predicates.add(cb.equal(logindetails.get("userName"), employeeName));
 				queryStr = queryStr + " and username like '%" + employeeName + "%'";
 			}else if(selectedEmpList != null && !selectedEmpList.isEmpty()){
-				criteria.add(Restrictions.in("logindetails.userName", selectedEmpList));
+				predicates.add(logindetails.get("userName").in(selectedEmpList));
 				StringBuffer emplyoes = null;
 				for (String entry : selectedEmpList) {
 					if (emplyoes == null) {
@@ -157,27 +169,29 @@ public class EffortReportTableBean extends EffortTableBean {
 			if (date != null && !date.equals("") && toDate != null && !toDate.equals("")) {
 				String strDate = TpoUtil.getDateToStringYYYYMMdd(date);
 				String endDate = TpoUtil.getDateToStringYYYYMMdd(toDate);
-				criteria.add(Restrictions.ge("sdate", date));
-				criteria.add(Restrictions.le("sdate", toDate));
+				predicates.add(cb.greaterThanOrEqualTo(root.<Date>get("sdate"), date));
+				predicates.add(cb.lessThanOrEqualTo(root.<Date>get("sdate"), toDate));
 				queryStr = queryStr + " and sdate between '%" + strDate + "%' and '%" + endDate + "%'";
 			} else if (date != null && !date.equals("") && (toDate == null || toDate.equals(""))) {
 				String strDate = TpoUtil.getDateToStringYYYYMMdd(date);
-				criteria.add(Restrictions.like("sdate", date));
+				predicates.add(cb.like(root.get("sdate").as(String.class), String.valueOf(date)));
 				queryStr = queryStr + " and sdate like '%" + strDate + "%'";
 			}
 			
 			if (status != null && !status.isEmpty()) {
-				criteria.add(Restrictions.eq("status", status));
+				predicates.add(cb.equal(root.get("status"), status));
 				queryStr = queryStr + " and status = '" + status + "'";
 			}
 			
 			NativeQuery<BigInteger> query;
 			query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			effortsList = criteria.list();
+			effortsList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			if (effortsList != null && !effortsList.isEmpty()) {
 				for (EmployeeEfforts effort : effortsList) {
 					if (effort.getTime() != null) {

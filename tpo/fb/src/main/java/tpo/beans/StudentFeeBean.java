@@ -10,11 +10,13 @@ package tpo.beans;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,10 +78,13 @@ public class StudentFeeBean {
 				studentFeeDetails.setReminderOn(true);
 			}
 			if (CCPConstant.CREATE.equals(currentDocMode)) {
-				Criteria criteria = session.createCriteria(StudentFeeDetails.class);
-				criteria.add(Restrictions.ilike("rollNumber", "%" + studentFeeDetails.getRollNumber() + "%"));
-				criteria.add(Restrictions.isNotNull("amountDue"));
-				List<StudentFeeDetails> list = criteria.list();
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<StudentFeeDetails> cq = cb.createQuery(StudentFeeDetails.class);
+				Root<StudentFeeDetails> root = cq.from(StudentFeeDetails.class);
+				cq.where(
+						cb.like(cb.lower(root.get("rollNumber")), "%" + studentFeeDetails.getRollNumber().toLowerCase() + "%"),
+						cb.isNotNull(root.get("amountDue")));
+				List<StudentFeeDetails> list = session.createQuery(cq).getResultList();
 				for (StudentFeeDetails detail : list) {
 					detail.setAmountDue(null);
 					detail.setDueOn(null);
@@ -125,10 +130,12 @@ public class StudentFeeBean {
 	public void calculateDueAmount(AjaxActionEvent actionEvent) {
 		if (CCPConstant.CREATE.equals(currentDocMode)) {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(StudentFeeDetails.class);
-			criteria.add(Restrictions.eq("rollNumber", studentFeeDetails.getRollNumber()));
-			// criteria.add(Restrictions.ne("dueOn",null));
-			List<StudentFeeDetails> details = criteria.list();
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<StudentFeeDetails> cq = cb.createQuery(StudentFeeDetails.class);
+			Root<StudentFeeDetails> root = cq.from(StudentFeeDetails.class);
+			cq.where(cb.equal(root.get("rollNumber"), studentFeeDetails.getRollNumber()));
+			// cq.where(cb.and(cq.getRestriction(), cb.notEqual(root.get("dueOn"), null)));
+			List<StudentFeeDetails> details = session.createQuery(cq).getResultList();
 			if (details != null && !details.isEmpty()) {
 				for (StudentFeeDetails feeDetail : details) {
 					if (feeDetail.getDueOn() != null) {

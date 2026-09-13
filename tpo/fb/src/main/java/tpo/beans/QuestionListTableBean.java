@@ -13,12 +13,13 @@ import java.util.List;
 
 import javax.faces.component.UIComponent;
 import javax.faces.component.UIParameter;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.command.CommandLink;
 import org.openfaces.event.AjaxActionEvent;
@@ -188,16 +189,18 @@ public class QuestionListTableBean {
 						return;
 					}
 				}
-				Criteria criteria = session.createCriteria(Questions.class);
-				criteria.add(Restrictions.eq("id.qtype", testName));
+				CriteriaBuilder cb = session.getCriteriaBuilder();
+				CriteriaQuery<Questions> cq = cb.createQuery(Questions.class);
+				Root<Questions> root = cq.from(Questions.class);
+				cq.where(cb.equal(root.get("id").get("qtype"), testName));
 				query = session
 						.createSQLQuery("select count(qno) from questions where qtype = '"
 								+ testName + "'");
-				criteria.setFirstResult(pagination.getPageSize()
-						* (pagination.getCurrentPage() - 1));
-				criteria.setMaxResults(pagination.getPageSize());
 				BigInteger totalCnt = (BigInteger) query.uniqueResult();
-				questionList = criteria.list();
+				questionList = session.createQuery(cq)
+						.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+						.setMaxResults(pagination.getPageSize())
+						.getResultList();
 				pagination.setTotalDisplayRecords(totalCnt.intValue());
 			}
 

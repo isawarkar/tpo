@@ -11,11 +11,14 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,19 +83,24 @@ public class NewsLetterTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(NewsLetter.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<NewsLetter> cq = cb.createQuery(NewsLetter.class);
+			Root<NewsLetter> root = cq.from(NewsLetter.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String sqlStr = "select count(email) from news_letter where 1=1";
 
 			if (email != null && !email.equals("")) {
-				criteria.add(Restrictions.ilike("email", "%" + email + "%"));
+				predicates.add(cb.like(cb.lower(root.get("email")), "%" + email.toLowerCase() + "%"));
 				sqlStr = sqlStr + " and email like '%" + email + "%'";
 			}
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			NativeQuery<BigInteger> query = session.createSQLQuery(sqlStr);
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			newsLetterList = criteria.list();
+			newsLetterList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

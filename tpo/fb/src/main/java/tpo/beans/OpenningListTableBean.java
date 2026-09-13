@@ -20,12 +20,14 @@ import javax.faces.component.UIParameter;
 import javax.faces.component.html.HtmlInputHidden;
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.component.chart.ChartModel;
 import org.openfaces.component.chart.PlainModel;
@@ -339,29 +341,34 @@ public class OpenningListTableBean extends Parent {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(HallTicket.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<HallTicket> cq = cb.createQuery(HallTicket.class);
+			Root<HallTicket> root = cq.from(HallTicket.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 
 			List<String> userList = AdminUser.getUser().getUserList();
 			String queryStr = "select count(hallTicketId) from hallticket where 1=1";
-			criteria.add(Restrictions.in("userName", userList));
+			predicates.add(root.get("userName").in(userList));
 			if (companyName != null && !"".equals(companyName)) {
 				if (companyName.contains("#")) {
 					String cName = companyName.split("#")[1];
-					criteria.add(Restrictions.ilike("companyName", cName + "%"));
+					predicates.add(cb.like(cb.lower(root.get("companyName")), cName.toLowerCase() + "%"));
 					queryStr = queryStr + " and companyName like '" + cName + "%' ";
 				} else {
-					criteria.add(Restrictions.ilike("companyName", companyName + "%"));
+					predicates.add(cb.like(cb.lower(root.get("companyName")), companyName.toLowerCase() + "%"));
 					queryStr = queryStr + " and companyName like '" + companyName + "%' ";
 				}
 			}
 			queryStr = queryStr + " and  userName in (" + TpoUtil.getComaSeprateValue(userList) + ")";
 
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			hallTicketList = criteria.list();
+			hallTicketList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			if (hallTicketList != null && hallTicketList.isEmpty()) {
 				UIBackingBean.setErrorMessage(FbMessageUtil.getLabel("no_data"));
 			}
@@ -710,9 +717,11 @@ public class OpenningListTableBean extends Parent {
 
 	public void setList(Integer hallTicketId, String chartCompanyName) {
 		Session session = sessionFactory.getCurrentSession();
-		Criteria criteria = session.createCriteria(HallTicketConnect.class);
-		criteria.add(Restrictions.eq("id.hallTicket.hallTicketId", hallTicketId));
-		hallTicketConnectList = criteria.list();
+		CriteriaBuilder cb = session.getCriteriaBuilder();
+		CriteriaQuery<HallTicketConnect> cq = cb.createQuery(HallTicketConnect.class);
+		Root<HallTicketConnect> root = cq.from(HallTicketConnect.class);
+		cq.where(cb.equal(root.get("id").get("hallTicket").get("hallTicketId"), hallTicketId));
+		hallTicketConnectList = session.createQuery(cq).getResultList();
 		if (hallTicketConnectList == null || hallTicketConnectList.isEmpty()) {
 			UIBackingBean.setInfoMessage(FbMessageUtil.getLabel("No_one_has_given_this_exam"));
 		}

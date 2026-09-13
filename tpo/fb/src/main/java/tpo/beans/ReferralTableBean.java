@@ -12,11 +12,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,36 +98,41 @@ public class ReferralTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(ReferralHistory.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<ReferralHistory> cq = cb.createQuery(ReferralHistory.class);
+			Root<ReferralHistory> root = cq.from(ReferralHistory.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String queryStr = "select count(referred) from referralhistory where 1=1";
 			
 			if (referred != null && !referred.equals("")) {
-				criteria.add(Restrictions.ilike("referred", "%" + referred + "%"));
+				predicates.add(cb.like(cb.lower(root.get("referred")), "%" + referred.toLowerCase() + "%"));
 				queryStr = queryStr + " and referred like '%" + referred + "%'";
 			}
 			if (referredBY != null && !referredBY.equals("")) {
-				criteria.add(Restrictions.ilike("referredBY", "%" + referredBY + "%"));
+				predicates.add(cb.like(cb.lower(root.get("referredBY")), "%" + referredBY.toLowerCase() + "%"));
 				queryStr = queryStr + " and referredBY like '%" + referredBY + "%'";
 			}
 			
 			if (date != null && !date.equals("") && toDate != null && !toDate.equals("")) {
 				String strDate = TpoUtil.getDateToStringYYYYMMdd(date);
 				String endDate = TpoUtil.getDateToStringYYYYMMdd(toDate);
-				criteria.add(Restrictions.ge("date", date));
-				criteria.add(Restrictions.le("date", toDate));
+				predicates.add(cb.greaterThanOrEqualTo(root.get("date"), date));
+				predicates.add(cb.lessThanOrEqualTo(root.get("date"), toDate));
 				queryStr = queryStr + " and date between STR_TO_DATE('"+strDate+"', '%Y-%m-%d') and STR_TO_DATE('"+endDate+"', '%Y-%m-%d')";
 			}else if (date != null && !date.equals("") &&  (toDate == null || toDate.equals("")) ) {
 				String strDate = TpoUtil.getDateToStringYYYYMMdd(date);
-				criteria.add(Restrictions.eq("date", date));
+				predicates.add(cb.equal(root.get("date"), date));
 				queryStr = queryStr + " and date like '%" + strDate + "%'";
 			}
 			
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			referralList = criteria.list();
+			referralList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 		} catch (HibernateException e) {
 			logger.error(e.getMessage());
 			e.printStackTrace();

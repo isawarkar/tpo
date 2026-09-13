@@ -12,11 +12,14 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.Criteria;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.openfaces.event.AjaxActionEvent;
 import org.slf4j.Logger;
@@ -193,22 +196,27 @@ public class FeeTableBean {
 	public void inIt() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(StudentFeeDetails.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<StudentFeeDetails> cq = cb.createQuery(StudentFeeDetails.class);
+			Root<StudentFeeDetails> root = cq.from(StudentFeeDetails.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			String userName = AdminUser.getUser().getUserName();
 			List<String> userList = AdminUser.getUser().getUserList();
-			criteria.add(Restrictions.in("createdBy", userList));
+			predicates.add(root.get("createdBy").in(userList));
 			String queryStr = "select count(id) from studentfeedetails where  createdBy in ("
 					+ TpoUtil.getComaSeprateValue(userList) + ")";
 			if (enrollmentNumber != null && !enrollmentNumber.equals("")) {
-				criteria.add(Restrictions.ilike("rollNumber", "%" + enrollmentNumber + "%"));
+				predicates.add(cb.like(cb.lower(root.get("rollNumber")), "%" + enrollmentNumber.toLowerCase() + "%"));
 				queryStr = queryStr + " and rollnumber like '%" + enrollmentNumber + "%'";
 			}
 			NativeQuery<BigInteger> query = session.createSQLQuery(queryStr);
-			criteria.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1));
-			criteria.setMaxResults(pagination.getPageSize());
+			cq.where(predicates.toArray(new Predicate[0]));
 			BigInteger totalCount = (BigInteger) query.uniqueResult();
 			pagination.setTotalDisplayRecords(totalCount.intValue());
-			feeDetailsList = criteria.list();
+			feeDetailsList = session.createQuery(cq)
+					.setFirstResult(pagination.getPageSize() * (pagination.getCurrentPage() - 1))
+					.setMaxResults(pagination.getPageSize())
+					.getResultList();
 			/*
 			 * if(showWarnig && feeDetailsList !=null && feeDetailsList.size() > 0 ){
 			 * for(StudentFeeDetails detail : feeDetailsList){ if(detail.getDueOn() !=null

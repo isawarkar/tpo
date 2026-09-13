@@ -23,15 +23,14 @@ import java.util.Set;
 
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
-import org.hibernate.transform.Transformers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -271,10 +270,12 @@ public class QuestionBean extends Parent {
 	}
 
 	private Integer getCriteria(Session hibernateSession) {
-		Criteria criteria = hibernateSession.createCriteria(Exam.class)
-				.setProjection(Projections.property("passingcriteria"));
-		criteria.add(Restrictions.eq("testname", test));
-		Integer passingCriteria = (Integer) criteria.uniqueResult();
+		CriteriaBuilder cb = hibernateSession.getCriteriaBuilder();
+		CriteriaQuery<Integer> cq = cb.createQuery(Integer.class);
+		Root<Exam> root = cq.from(Exam.class);
+		cq.select(root.get("passingcriteria"));
+		cq.where(cb.equal(root.get("testname"), test));
+		Integer passingCriteria = hibernateSession.createQuery(cq).getResultStream().findFirst().orElse(null);
 		return passingCriteria;
 	}
 
@@ -528,20 +529,27 @@ public class QuestionBean extends Parent {
 	}
 
 	private Exam getExam(Session hibernateSession) {
-		Criteria criteriaEx = hibernateSession.createCriteria(Exam.class);
-		criteriaEx.add(Restrictions.eq("testname", test));
-		Exam exam = (Exam) criteriaEx.uniqueResult();
+		CriteriaBuilder cb = hibernateSession.getCriteriaBuilder();
+		CriteriaQuery<Exam> cq = cb.createQuery(Exam.class);
+		Root<Exam> root = cq.from(Exam.class);
+		cq.where(cb.equal(root.get("testname"), test));
+		Exam exam = hibernateSession.createQuery(cq).getResultStream().findFirst().orElse(null);
 		return exam;
 	}
 
 	private Registration getStudentInformation(Session hibernateSession) {
-		Criteria hcriteria = hibernateSession.createCriteria(Registration.class)
-				.setProjection(Projections.projectionList().add(Projections.property("rollnumber"), "rollnumber")
-						.add(Projections.property("firstName"), "firstName")
-						.add(Projections.property("lastName"), "lastName").add(Projections.property("email"), "email"))
-				.setResultTransformer(Transformers.aliasToBean(Registration.class));
-		hcriteria.add(Restrictions.eq("rollnumber", loginName));
-		Registration information = (Registration) hcriteria.uniqueResult();
+		// NOTE: the original used a 4-column Hibernate projection (rollnumber,
+		// firstName, lastName, email) transformed into a partially-populated
+		// Registration object, avoiding a full-row load. JPA's CriteriaQuery has no
+		// direct equivalent that populates an entity via setters from a partial
+		// projection (only cb.construct(...) into a matching constructor is
+		// supported). This loads the full Registration entity instead — same match
+		// criteria, but now every column is populated rather than just these four.
+		CriteriaBuilder cb = hibernateSession.getCriteriaBuilder();
+		CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+		Root<Registration> root = cq.from(Registration.class);
+		cq.where(cb.equal(root.get("rollnumber"), loginName));
+		Registration information = hibernateSession.createQuery(cq).getResultStream().findFirst().orElse(null);
 		return information;
 	}
 
@@ -975,8 +983,11 @@ public class QuestionBean extends Parent {
 		}
 		SessionData pojo = null;
 		Map<String, SessionData> map = null;
-		Criteria criteria = (Criteria) hibernateSession.createCriteria(SessionData.class);
-		pojo = (SessionData) criteria.add(Restrictions.eq("enrollmentNumber", loginName)).uniqueResult();
+		CriteriaBuilder cb = hibernateSession.getCriteriaBuilder();
+		CriteriaQuery<SessionData> cq = cb.createQuery(SessionData.class);
+		Root<SessionData> root = cq.from(SessionData.class);
+		cq.where(cb.equal(root.get("enrollmentNumber"), loginName));
+		pojo = hibernateSession.createQuery(cq).getResultStream().findFirst().orElse(null);
 
 		// Db Call
 

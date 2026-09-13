@@ -22,13 +22,15 @@ import javax.faces.validator.ValidatorException;
 import javax.mail.Message;
 import javax.mail.MessagingException;
 import javax.mail.internet.AddressException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Join;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Projections;
-import org.hibernate.criterion.Restrictions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -352,32 +354,38 @@ public class ShortRecord extends Parent {
 			}
 
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			List<String> collegeList = null;
 			AdminUser user = AdminUser.getUser();
 			if (user != null) {
 				collegeList = AdminUser.getUser().getCollegeList();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
+					predicates.add(root.get("collegeName").in(collegeList));
 				} else {
 					UIBackingBean.setErrorMessage(FbMessageUtil.getLabel(ResourceID.Error2));
 					return;
 				}
 			}
-			addCriteria(criteria);
-			List<Registration> list = criteria.list();
+			predicates.addAll(addCriteria(cb, root));
+			cq.where(predicates.toArray(new Predicate[0]));
+			List<Registration> list = session.createQuery(cq).getResultList();
 			if (list != null && list.size() != 0) {
 				byte[] b = null;
 				String reportName = null;
 				String message = "";
 				if (createOpeninngBean != null && createOpeninngBean.getCreateOpeninngBool()) {
 					HallTicket hallticket = null;
-					criteria = session.createCriteria(HallTicket.class);
-					criteria.add(Restrictions.eq("companyID", companyID));
-					criteria.add(Restrictions.eq("userName", AdminUser.getUser().getUserName()));
-					criteria.add(Restrictions.eq("companyName", companyName));
-					criteria.add(Restrictions.eq("date", dateOfVisit));
-					hallticket = (HallTicket) criteria.uniqueResult();
+					CriteriaQuery<HallTicket> cqHallTicket = cb.createQuery(HallTicket.class);
+					Root<HallTicket> hallTicketRoot = cqHallTicket.from(HallTicket.class);
+					cqHallTicket.where(
+							cb.equal(hallTicketRoot.get("companyID"), companyID),
+							cb.equal(hallTicketRoot.get("userName"), AdminUser.getUser().getUserName()),
+							cb.equal(hallTicketRoot.get("companyName"), companyName),
+							cb.equal(hallTicketRoot.get("date"), dateOfVisit));
+					hallticket = session.createQuery(cqHallTicket).getResultStream().findFirst().orElse(null);
 					if (hallticket == null) {
 						hallticket = new HallTicket();
 						hallticket.setDate(dateOfVisit);
@@ -722,19 +730,23 @@ public class ShortRecord extends Parent {
 	public void sendMessage() {
 		try {
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Registration.class);
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<Registration> cq = cb.createQuery(Registration.class);
+			Root<Registration> root = cq.from(Registration.class);
+			List<Predicate> predicates = new ArrayList<Predicate>();
 			List<String> collegeList = null;
 			AdminUser user = AdminUser.getUser();
 			if (user != null) {
 				collegeList = AdminUser.getUser().getCollegeList();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
+					predicates.add(root.get("collegeName").in(collegeList));
 				} else {
 					UIBackingBean.setErrorMessage(FbMessageUtil.getLabel(ResourceID.Error2));
 					return;
 				}
 			}
-			addCriteria(criteria);
+			predicates.addAll(addCriteria(cb, root));
+			cq.where(predicates.toArray(new Predicate[0]));
 			EmailUtil emailUtill = getEmailInstance();
 			if (emailUtill != null) {
 				int total = 0;
@@ -743,7 +755,7 @@ public class ShortRecord extends Parent {
 				List<String> errorToSend = new ArrayList<>(1);
 				if (selectedAdminFromList != null && selectedAdminFromList.size() > 0) {
 					errorToSend.add(selectedAdminFromList.get(0));
-					List<Registration> list = criteria.list();
+					List<Registration> list = session.createQuery(cq).getResultList();
 					total = 0;
 					if (list != null) {
 						total = list.size();
@@ -814,150 +826,152 @@ public class ShortRecord extends Parent {
 		}
 	}
 
-	private void addCriteria(Criteria criteria) {
-		criteria.createAlias("personalinfo", "personalInfo");
-		criteria.createAlias("percentageinfo", "percentageInfo");
-		criteria.createAlias("contactinfo", "contactInfo");
-		criteria.createAlias("backdetails", "backDetails");
+	private List<Predicate> addCriteria(CriteriaBuilder cb, Root<Registration> root) {
+		List<Predicate> predicates = new ArrayList<Predicate>();
+		Join<Object, Object> personalInfo = root.join("personalinfo");
+		Join<Object, Object> percentageInfo = root.join("percentageinfo");
+		Join<Object, Object> contactInfo = root.join("contactinfo");
+		Join<Object, Object> backDetails = root.join("backdetails");
 
 		if (currentCourse != null && !currentCourse.equals("")) {
-			criteria.add(Restrictions.eq("personalInfo.currentCourse", currentCourse));
+			predicates.add(cb.equal(personalInfo.get("currentCourse"), currentCourse));
 		}
 		if (course != null && !course.equals("")) {
-			criteria.add(Restrictions.eq("personalInfo.course", course));
+			predicates.add(cb.equal(personalInfo.get("course"), course));
 		}
 		if (gender != null && !gender.equals("")) {
-			criteria.add(Restrictions.eq("personalInfo.gender", gender));
+			predicates.add(cb.equal(personalInfo.get("gender"), gender));
 		}
 		if (handicapped != null && (!handicapped.equals("") && !handicapped.equals("YES"))) {
-			criteria.add(Restrictions.eq("personalInfo.handicapped", handicapped));
+			predicates.add(cb.equal(personalInfo.get("handicapped"), handicapped));
 		}
 		if (semester != null && !semester.equals("")) {
-			criteria.add(Restrictions.eq("personalInfo.semester", semester));
+			predicates.add(cb.equal(personalInfo.get("semester"), semester));
 		}
 		if (selectedBranchList != null && selectedBranchList.size() > 0) {
-			criteria.add(Restrictions.in("personalInfo.branch", selectedBranchList));
+			predicates.add(personalInfo.get("branch").in(selectedBranchList));
 		}
 		if (dateOfBirth != null && !dateOfBirth.equals("")) {
-			criteria.add(Restrictions.ge("personalInfo.dob", dateOfBirth));
+			predicates.add(cb.greaterThanOrEqualTo(personalInfo.<Date>get("dob"), dateOfBirth));
 		}
 		if (yearOfPassing != null && !yearOfPassing.equalsIgnoreCase("")) {
-			criteria.add(Restrictions.eq("personalInfo.yearOfPassing", Integer.valueOf(yearOfPassing)));
+			predicates.add(cb.equal(personalInfo.get("yearOfPassing"), Integer.valueOf(yearOfPassing)));
 		}
 		if (collegeName != null && !collegeName.equals("")) {
-			criteria.add(Restrictions.eq("collegeName", collegeName));
+			predicates.add(cb.equal(root.get("collegeName"), collegeName));
 		}
 		if (allowSelected == false) {
-			criteria.add(Restrictions.eq("personalInfo.companyName", ""));
+			predicates.add(cb.equal(personalInfo.get("companyName"), ""));
 		}
 
 		if (graduation != null && !graduation.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.beAverege", new Double(graduation)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("beAverege"), new Double(graduation)));
 		}
 		if (postGradustion != null && !postGradustion.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.meAverage", new Double(postGradustion)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("meAverage"), new Double(postGradustion)));
 		}
 		if (highSchool != null && !highSchool.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.highSchoolPercent", new Double(highSchool)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("highSchoolPercent"), new Double(highSchool)));
 		}
 		if (higherSecondary != null && !higherSecondary.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.higherSecondarypercent", new Double(higherSecondary)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("higherSecondarypercent"), new Double(higherSecondary)));
 		}
 		if (firstSem != null && !firstSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be1sem", new Double(firstSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be1sem"), new Double(firstSem)));
 		}
 		if (secondSem != null && !secondSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be2sem", new Double(secondSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be2sem"), new Double(secondSem)));
 		}
 		if (thirdSem != null && !thirdSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be3sem", new Double(thirdSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be3sem"), new Double(thirdSem)));
 		}
 		if (fourthSem != null && !fourthSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be4sem", new Double(fourthSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be4sem"), new Double(fourthSem)));
 		}
 		if (fifthSem != null && !fifthSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be5sem", new Double(fifthSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be5sem"), new Double(fifthSem)));
 		}
 		if (sixthSem != null && !sixthSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be6sem", new Double(sixthSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be6sem"), new Double(sixthSem)));
 		}
 		if (seventhSem != null && !seventhSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be7sem", new Double(seventhSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be7sem"), new Double(seventhSem)));
 		}
 		if (eightSem != null && !eightSem.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.be8sem", new Double(eightSem)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("be8sem"), new Double(eightSem)));
 		}
 		if (firstYear != null && !firstYear.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.avgbe1year", new Double(firstYear)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("avgbe1year"), new Double(firstYear)));
 		}
 		if (secondYear != null && !secondYear.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.avgbe2year", new Double(secondYear)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("avgbe2year"), new Double(secondYear)));
 		}
 		if (thirdYear != null && !thirdYear.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.avgbe3year", new Double(thirdYear)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("avgbe3year"), new Double(thirdYear)));
 		}
 		if (fourthYear != null && !fourthYear.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.avgbe4year", new Double(fourthYear)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("avgbe4year"), new Double(fourthYear)));
 		}
 
 		if (pgFirst != null && !pgFirst.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.meBsc1sem", new Double(pgFirst)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("meBsc1sem"), new Double(pgFirst)));
 		}
 		if (pgSecond != null && !pgSecond.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.meBsc2sem", new Double(pgSecond)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("meBsc2sem"), new Double(pgSecond)));
 		}
 		if (pgThird != null && !pgThird.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.meBsc3sem", new Double(pgThird)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("meBsc3sem"), new Double(pgThird)));
 		}
 		if (pgFourth != null && !pgFourth.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.meBsc4sem", new Double(pgFourth)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("meBsc4sem"), new Double(pgFourth)));
 		}
 		if (diplomaI != null && !diplomaI.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma1Sem", new Double(diplomaI)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma1Sem"), new Double(diplomaI)));
 		}
 		if (diplomaII != null && !diplomaII.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma2Sem", new Double(diplomaII)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma2Sem"), new Double(diplomaII)));
 		}
 		if (diplomaIII != null && !diplomaIII.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma3Sem", new Double(diplomaIII)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma3Sem"), new Double(diplomaIII)));
 		}
 		if (diplomaIV != null && !diplomaIV.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma4Sem", new Double(diplomaIV)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma4Sem"), new Double(diplomaIV)));
 		}
 		if (diplomaV != null && !diplomaV.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma5Sem", new Double(diplomaV)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma5Sem"), new Double(diplomaV)));
 		}
 		if (diplomaVI != null && !diplomaVI.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diploma6Sem", new Double(diplomaVI)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diploma6Sem"), new Double(diplomaVI)));
 		}
 		if (diploma != null && !diploma.equals("")) {
-			criteria.add(Restrictions.ge("percentageInfo.diplomaOthers", new Double(diploma)));
+			predicates.add(cb.greaterThanOrEqualTo(percentageInfo.<Double>get("diplomaOthers"), new Double(diploma)));
 		}
 		if (height != null && !height.equals("")) {
-			criteria.add(Restrictions.ge("contactInfo.hieght", new Double(height)));
+			predicates.add(cb.greaterThanOrEqualTo(contactInfo.<Double>get("hieght"), new Double(height)));
 		}
 		if (weight != null && !weight.equals("")) {
-			criteria.add(Restrictions.ge("contactInfo.weight", new Integer(weight)));
+			predicates.add(cb.greaterThanOrEqualTo(contactInfo.<Integer>get("weight"), new Integer(weight)));
 		}
 		if (glassPowerL != null && !glassPowerL.equals("")) {
-			criteria.add(Restrictions.le("contactInfo.glassPowerLeft", glassPowerL));
+			predicates.add(cb.lessThanOrEqualTo(contactInfo.<String>get("glassPowerLeft"), glassPowerL));
 		}
 		if (glassPowerR != null && !glassPowerR.equals("")) {
-			criteria.add(Restrictions.le("contactInfo.glassPowerRight", glassPowerR));
+			predicates.add(cb.lessThanOrEqualTo(contactInfo.<String>get("glassPowerRight"), glassPowerR));
 		}
 		if (presentBacklog != null && !presentBacklog.equals("")) {
-			criteria.add(Restrictions.eq("backDetails.backLog", new Integer(presentBacklog)));
+			predicates.add(cb.equal(backDetails.get("backLog"), new Integer(presentBacklog)));
 		}
 		if (educationGap != null && !String.valueOf(educationGap).equals("0")) {
-			criteria.add(Restrictions.lt("backDetails.educationGap", educationGap));
+			predicates.add(cb.lessThan(backDetails.<Short>get("educationGap"), educationGap));
 		}
 		if (passMoreThenOne != null && !passMoreThenOne.equals("")) {
-			criteria.add(Restrictions.eq("backDetails.passMoreThenOneAttempt", new Integer(passMoreThenOne)));
+			predicates.add(cb.equal(backDetails.get("passMoreThenOneAttempt"), new Integer(passMoreThenOne)));
 		}
 		if (isBackListed != null && (!isBackListed.equals("") && !isBackListed.equals("YES"))) {
-			criteria.add(Restrictions.eq("backDetails.blackList", false));
+			predicates.add(cb.equal(backDetails.get("blackList"), false));
 		}
-		criteria.add(Restrictions.eq("approved", true));
+		predicates.add(cb.equal(root.get("approved"), true));
+		return predicates;
 	}
 
 	
@@ -995,10 +1009,14 @@ public class ShortRecord extends Parent {
 		if (adminToList == null) {
 			adminToList = commonDBBean.getCommonData("AdminEmailTO");
 			Session session = sessionFactory.getCurrentSession();
-			Criteria criteria = session.createCriteria(Company.class).setProjection(Projections.property("email"));
-			criteria.add(Restrictions.isNotNull("email"));
-			criteria.add(Restrictions.eq("createdBy", AdminUser.getUser().getUserName()));
-			adminToList.addAll(criteria.list());
+			CriteriaBuilder cb = session.getCriteriaBuilder();
+			CriteriaQuery<String> cq = cb.createQuery(String.class);
+			Root<Company> root = cq.from(Company.class);
+			cq.select(root.get("email"));
+			cq.where(
+					cb.isNotNull(root.get("email")),
+					cb.equal(root.get("createdBy"), AdminUser.getUser().getUserName()));
+			adminToList.addAll(session.createQuery(cq).getResultList());
 		}
 		return adminToList;
 	}

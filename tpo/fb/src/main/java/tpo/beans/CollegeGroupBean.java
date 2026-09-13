@@ -13,13 +13,13 @@ import java.util.List;
 
 import javax.mail.Message;
 import javax.mail.MessagingException;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
-import org.hibernate.Criteria;
 import org.hibernate.HibernateException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
-import org.hibernate.criterion.Order;
-import org.hibernate.criterion.Restrictions;
 import org.hibernate.query.NativeQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,14 +67,16 @@ public class CollegeGroupBean extends Parent {
 			if (user != null) {
 
 				// Received Requests
-				Criteria criteria = session.createCriteria(CollegeGroup.class);
+				CriteriaBuilder cb = session.getCriteriaBuilder();
 				NativeQuery<String> query = session.createSQLQuery(
 						"select CollegeName from college where userName = '" + user.getUserName() + "'");
 				collegeList = query.list();
 				if (collegeList != null && collegeList.size() > 0) {
-					criteria.add(Restrictions.in("collegeName", collegeList));
-					criteria.addOrder(Order.asc("collegeName"));
-					collegeGroupList = criteria.list();
+					CriteriaQuery<CollegeGroup> cq = cb.createQuery(CollegeGroup.class);
+					Root<CollegeGroup> root = cq.from(CollegeGroup.class);
+					cq.where(root.get("collegeName").in(collegeList));
+					cq.orderBy(cb.asc(root.get("collegeName")));
+					collegeGroupList = session.createQuery(cq).getResultList();
 				}
 				if (collegeGroupList != null && !collegeGroupList.isEmpty()) {
 					for (CollegeGroup collegeGroup : collegeGroupList) {
@@ -85,10 +87,11 @@ public class CollegeGroupBean extends Parent {
 				}
 
 				// Sent Requests
-				criteria = session.createCriteria(CollegeGroup.class);
-				criteria.add(Restrictions.eq("userName", user.getUserName()));
-				criteria.addOrder(Order.asc("collegeName"));
-				List<CollegeGroup> collegeGroupListSent = criteria.list();
+				CriteriaQuery<CollegeGroup> cqSent = cb.createQuery(CollegeGroup.class);
+				Root<CollegeGroup> rootSent = cqSent.from(CollegeGroup.class);
+				cqSent.where(cb.equal(rootSent.get("userName"), user.getUserName()));
+				cqSent.orderBy(cb.asc(rootSent.get("collegeName")));
+				List<CollegeGroup> collegeGroupListSent = session.createQuery(cqSent).getResultList();
 				if (collegeGroupListSent != null && !collegeGroupListSent.isEmpty()) {
 					for (CollegeGroup collegeGroup : collegeGroupListSent) {
 						collegeGroup.setType("S");
