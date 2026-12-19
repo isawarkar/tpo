@@ -1643,6 +1643,9 @@ public class CommonDBBean extends Parent {
 			buf = fileUploadUtility.downloadFileWithParam(getImageServiceUrl() + "/downloadImage", fileName,
 					IMAGECONS.student.toString() + enrollmentNo);
 		}
+		if(buf == null) {
+			TpoUtil.getFBFileLogo();
+		}
 		return buf;
 	}
 
