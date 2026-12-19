@@ -40,12 +40,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.email.EmailUtil;
-import tpo.hibernate.Exam;
-import tpo.hibernate.Questions;
-import tpo.hibernate.QuestionsId;
-import tpo.hibernate.Registration;
-import tpo.hibernate.Result;
-import tpo.hibernate.ResultId;
+import tpo.hibernate.annotation.Exam;
+import tpo.hibernate.annotation.Questions;
+import tpo.hibernate.annotation.QuestionsId;
+import tpo.hibernate.annotation.Registration;
+import tpo.hibernate.annotation.Result;
+import tpo.hibernate.annotation.ResultId;
 import tpo.hibernate.annotation.SessionData;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.pdf.generator.PDFGenerator;

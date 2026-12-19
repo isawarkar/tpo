@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
-import tpo.hibernate.Company;
+import tpo.hibernate.annotation.Company;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;

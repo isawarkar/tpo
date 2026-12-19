@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.admin.excel.ExcelHandler;
-import tpo.hibernate.College;
+import tpo.hibernate.annotation.College;
 import tpo.pdf.generator.PDFGenerator;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;

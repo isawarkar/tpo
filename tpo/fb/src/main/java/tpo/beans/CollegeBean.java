@@ -23,8 +23,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
-import tpo.hibernate.College;
-import tpo.hibernate.Logindetails;
+import tpo.hibernate.annotation.College;
+import tpo.hibernate.annotation.Logindetails;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;
 import tpo.util.ResourceID;

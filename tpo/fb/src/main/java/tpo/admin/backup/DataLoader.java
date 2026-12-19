@@ -41,7 +41,7 @@ import tpo.admin.excel.ExcelSheetReader;
 import tpo.beans.Parent;
 import tpo.dao.CommonDBBean;
 import tpo.email.EmailUtil;
-import tpo.hibernate.Registration;
+import tpo.hibernate.annotation.Registration;
 import tpo.util.AES;
 import tpo.util.FbMessageUtil;
 import tpo.util.TpoUtil;

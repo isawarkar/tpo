@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tpo.admin.beans.AdminUser;
 import tpo.admin.excel.ExamSheetReader;
 import tpo.admin.excel.ExcelHandler;
-import tpo.hibernate.Questions;
+import tpo.hibernate.annotation.Questions;
 import tpo.util.FbMessageUtil;
 import tpo.util.TpoUtil;
 

@@ -36,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tpo.admin.beans.AdminUser;
 import tpo.admin.beans.RegistrationTableBean;
 import tpo.admin.excel.ExcelHandler;
-import tpo.hibernate.Company;
+import tpo.hibernate.annotation.Company;
 import tpo.pdf.generator.PDFGenerator;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;

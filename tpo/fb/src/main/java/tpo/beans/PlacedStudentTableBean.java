@@ -33,9 +33,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.dao.CommonDBBean;
-import tpo.hibernate.College;
-import tpo.hibernate.Personalinfo;
-import tpo.hibernate.Registration;
+import tpo.hibernate.annotation.College;
+import tpo.hibernate.annotation.Personalinfo;
+import tpo.hibernate.annotation.Registration;
 import tpo.util.TpoUtil;
 
 /**

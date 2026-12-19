@@ -28,10 +28,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
-import tpo.hibernate.EmployeeEfforts;
-import tpo.hibernate.Logindetails;
-import tpo.hibernate.Module;
-import tpo.hibernate.Project;
+import tpo.hibernate.annotation.EmployeeEfforts;
+import tpo.hibernate.annotation.Logindetails;
+import tpo.hibernate.annotation.Module;
+import tpo.hibernate.annotation.Project;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;
 

@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
-import tpo.hibernate.Shortlist;
+import tpo.hibernate.annotation.Shortlist;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.util.FbMessageUtil;
 import tpo.util.IMAGECONS;

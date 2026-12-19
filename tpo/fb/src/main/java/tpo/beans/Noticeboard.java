@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.dao.CommonDBBean;
-import tpo.hibernate.Notice;
+import tpo.hibernate.annotation.Notice;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;

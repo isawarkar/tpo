@@ -3,8 +3,8 @@ package tpo.beans;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import tpo.hibernate.Exam;
-import tpo.hibernate.Registration;
+import tpo.hibernate.annotation.Exam;
+import tpo.hibernate.annotation.Registration;
 import tpo.util.TpoUtil;
 
 @Component("ResultBean")

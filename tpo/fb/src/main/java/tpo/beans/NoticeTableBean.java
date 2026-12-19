@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.admin.excel.ExcelHandler;
-import tpo.hibernate.Notice;
+import tpo.hibernate.annotation.Notice;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.pdf.generator.PDFGenerator;
 import tpo.util.CCPConstant;

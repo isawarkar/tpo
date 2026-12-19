@@ -29,7 +29,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
-import tpo.hibernate.College;
+import tpo.hibernate.annotation.College;
 import tpo.util.FbMessageUtil;
 import tpo.util.ResourceID;
 import tpo.util.TpoUtil;

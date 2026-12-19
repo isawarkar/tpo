@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.email.EmailUtil;
-import tpo.hibernate.Logindetails;
-import tpo.hibernate.Userdetails;
+import tpo.hibernate.annotation.Logindetails;
+import tpo.hibernate.annotation.Userdetails;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.util.CCPConstant;
 import tpo.util.Encryption;

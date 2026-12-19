@@ -20,7 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tpo.beans.QuestionBean;
-import tpo.hibernate.Questions;
+import tpo.hibernate.annotation.Questions;
 import tpo.util.FbMessageUtil;
 import tpo.util.FbResourceUtil;
 

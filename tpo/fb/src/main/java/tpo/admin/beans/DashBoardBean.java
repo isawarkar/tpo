@@ -40,7 +40,7 @@ import tpo.beans.StudentRegistrationBean;
 import tpo.beans.UIBackingBean;
 import tpo.dao.CommonDBBean;
 import tpo.email.EmailUtil;
-import tpo.hibernate.Notice;
+import tpo.hibernate.annotation.Notice;
 import tpo.hibernate.annotation.BroadCastMessage;
 import tpo.util.CCPConstant;
 import tpo.util.FbMessageUtil;

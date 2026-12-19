@@ -27,9 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.admin.beans.RegistrationTableBean;
-import tpo.hibernate.Company;
-import tpo.hibernate.HallTicket;
-import tpo.hibernate.HallTicketConnect;
+import tpo.hibernate.annotation.Company;
+import tpo.hibernate.annotation.HallTicket;
+import tpo.hibernate.annotation.HallTicketConnect;
 import tpo.util.CCPConstant;
 import tpo.util.FbResourceUtil;
 import tpo.util.TpoUtil;

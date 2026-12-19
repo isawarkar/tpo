@@ -36,30 +36,6 @@
 			</props>
 		</property>
 
-		<property name="mappingResources">
-			<list>
-				<value>com/fb/hibernate/Contactinfo.hbm.xml</value>
-				<value>com/fb/hibernate/College.hbm.xml</value>
-				<value>com/fb/hibernate/Logindetails.hbm.xml</value>
-				<value>com/fb/hibernate/Shortlist.hbm.xml</value>
-				<value>com/fb/hibernate/Company.hbm.xml</value>
-				<value>com/fb/hibernate/Percentageinfo.hbm.xml</value>
-				<value>com/fb/hibernate/Backdetails.hbm.xml</value>
-				<value>com/fb/hibernate/Registration.hbm.xml</value>
-				<value>com/fb/hibernate/Userdetails.hbm.xml</value>
-				<value>com/fb/hibernate/Personalinfo.hbm.xml</value>
-				<value>com/fb/hibernate/Notice.hbm.xml</value>
-				<value>com/fb/hibernate/Exam.hbm.xml</value>
-				<value>com/fb/hibernate/Questions.hbm.xml</value>
-				<value>com/fb/hibernate/Result.hbm.xml</value>
-				<value>com/fb/hibernate/Achivements.hbm.xml</value>
-				<value>com/fb/hibernate/HallTicket.hbm.xml</value>
-				<value>com/fb/hibernate/HallTicketConnect.hbm.xml</value>
-				<value>com/fb/hibernate/EmployeeEfforts.hbm.xml</value>
-				<value>com/fb/hibernate/Project.hbm.xml</value>
-				<value>com/fb/hibernate/Module.hbm.xml</value>
-			</list>
-		</property>
 		<property name="annotatedClasses">
 			<list>
 				<value>tpo.hibernate.annotation.CollegeGroup</value>
@@ -73,8 +49,27 @@
 				<value>tpo.hibernate.annotation.InvestmentDetail</value>
 				<value>tpo.hibernate.annotation.CommonData</value>
 				<value>tpo.hibernate.annotation.Bookmark</value>
-				<value>tpo.hibernate.annotation.Bookmark</value>
 				<value>tpo.hibernate.annotation.SessionData</value>
+				<value>tpo.hibernate.annotation.Registration</value>
+				<value>tpo.hibernate.annotation.Achivements</value>
+				<value>tpo.hibernate.annotation.Backdetails</value>
+				<value>tpo.hibernate.annotation.Contactinfo</value>
+				<value>tpo.hibernate.annotation.Percentageinfo</value>
+				<value>tpo.hibernate.annotation.Personalinfo</value>
+				<value>tpo.hibernate.annotation.Logindetails</value>
+				<value>tpo.hibernate.annotation.Userdetails</value>
+				<value>tpo.hibernate.annotation.College</value>
+				<value>tpo.hibernate.annotation.Company</value>
+				<value>tpo.hibernate.annotation.Exam</value>
+				<value>tpo.hibernate.annotation.Questions</value>
+				<value>tpo.hibernate.annotation.Result</value>
+				<value>tpo.hibernate.annotation.Notice</value>
+				<value>tpo.hibernate.annotation.Shortlist</value>
+				<value>tpo.hibernate.annotation.HallTicket</value>
+				<value>tpo.hibernate.annotation.HallTicketConnect</value>
+				<value>tpo.hibernate.annotation.EmployeeEfforts</value>
+				<value>tpo.hibernate.annotation.Project</value>
+				<value>tpo.hibernate.annotation.Module</value>
 			</list>
 		</property>
 	</bean>

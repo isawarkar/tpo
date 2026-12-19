@@ -20,9 +20,9 @@ import com.lowagie.text.pdf.codec.Base64;
 
 import tpo.beans.Parent;
 import tpo.dao.CommonDBBean;
-import tpo.hibernate.Company;
-import tpo.hibernate.HallTicket;
-import tpo.hibernate.HallTicketConnect;
+import tpo.hibernate.annotation.Company;
+import tpo.hibernate.annotation.HallTicket;
+import tpo.hibernate.annotation.HallTicketConnect;
 import tpo.imageservice.client.FileUploadUtility;
 import tpo.util.IMAGECONS;
 import tpo.util.TpoUtil;

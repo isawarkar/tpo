@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
 import tpo.dao.CommonDBBean;
-import tpo.hibernate.Registration;
+import tpo.hibernate.annotation.Registration;
 import tpo.util.FbMessageUtil;
 import tpo.util.TpoUtil;
 

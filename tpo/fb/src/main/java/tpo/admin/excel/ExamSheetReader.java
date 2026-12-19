@@ -22,8 +22,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tpo.beans.UIBackingBean;
-import tpo.hibernate.Questions;
-import tpo.hibernate.QuestionsId;
+import tpo.hibernate.annotation.Questions;
+import tpo.hibernate.annotation.QuestionsId;
 import tpo.util.FbMessageUtil;
 
 /**

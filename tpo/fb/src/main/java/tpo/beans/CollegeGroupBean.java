@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import tpo.admin.beans.AdminUser;
 import tpo.email.EmailUtil;
-import tpo.hibernate.College;
-import tpo.hibernate.Userdetails;
+import tpo.hibernate.annotation.College;
+import tpo.hibernate.annotation.Userdetails;
 import tpo.hibernate.annotation.CollegeGroup;
 import tpo.util.FbMessageUtil;
 import tpo.util.ResourceID;

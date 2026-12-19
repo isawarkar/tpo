@@ -34,7 +34,7 @@ import tpo.admin.beans.AdminUser;
 import tpo.admin.excel.ExcelHandler;
 import tpo.admin.excel.ExcelSheetReader;
 import tpo.dao.CommonDBBean;
-import tpo.hibernate.Registration;
+import tpo.hibernate.annotation.Registration;
 import tpo.pdf.generator.PDFGenerator;
 import tpo.util.FbMessageUtil;
 import tpo.util.ResourceID;

@@ -35,7 +35,7 @@ import tpo.admin.beans.AdminUser;
 import tpo.admin.excel.ExcelHandler;
 import tpo.beans.Pagination;
 import tpo.beans.UIBackingBean;
-import tpo.hibernate.EmployeeEfforts;
+import tpo.hibernate.annotation.EmployeeEfforts;
 import tpo.pdf.generator.PDFGenerator;
 import tpo.util.FbMessageUtil;
 import tpo.util.TpoUtil;
